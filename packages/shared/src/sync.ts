@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { PROJECT_STATUSES, TASK_PRIORITIES, TASK_STATUSES } from "./schemas";
+import { TASK_PRIORITIES } from "./constants";
+import { PROJECT_STATUSES, TASK_STATUSES } from "./schemas";
 import type { Note, Project, Task } from "./schemas";
 
 const id = z.string().min(1).max(64);
