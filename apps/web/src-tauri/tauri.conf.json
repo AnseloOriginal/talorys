@@ -4,9 +4,9 @@
   "version": "0.4.0",
   "identifier": "dev.talorys.app",
   "build": {
-    "beforeDevCommand": "npm run dev --prefix ../../..",
+    "beforeDevCommand": "node ../../../scripts/tauri-build.mjs --dev",
     "devUrl": "http://localhost:5173",
-    "beforeBuildCommand": "npm run build -w @talorys/web --prefix ../../..",
+    "beforeBuildCommand": "node ../../../scripts/tauri-build.mjs",
     "frontendDist": "../dist"
   },
   "app": {
