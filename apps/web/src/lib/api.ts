@@ -77,13 +77,11 @@ function signalSyncChange(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("talorys:sync"));
 }
 
-export async function flushOutbox(mutationIds?: string[]): Promise<void> {
+export async function flushOutbox(): Promise<void> {
   if (!localStoreAvailable() || isOffline() || flushing) return;
   flushing = true;
   try {
-    const pending = await pendingMutations();
-    const selected = mutationIds ? new Set(mutationIds) : undefined;
-    const records = selected ? pending.filter((record) => selected.has(record.mutation_id)) : pending;
+    const records = await pendingMutations();
     for (const record of records) {
       const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
         method: "POST",
@@ -128,7 +126,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       signalSyncChange();
       if (!isOffline()) {
         try {
-        await flushOutbox(local.mutationIds);
+        await flushOutbox();
         } catch (error) {
           if (!(error instanceof NetworkError)) throw error;
         }
