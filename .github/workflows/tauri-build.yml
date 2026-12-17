@@ -35,12 +35,15 @@ jobs:
             libxdo-dev \
             patchelf
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Install prebuilt Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2.13.1
+          fallback: cargo-binstall
       - name: Install JavaScript dependencies
         run: npm ci
       - name: Generate Tauri icons
-        run: tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
+        run: cargo tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
       - name: Build desktop bundles
         run: npm run tauri:build
       - uses: actions/upload-artifact@v4
@@ -85,12 +88,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Install prebuilt Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2.13.1
+          fallback: cargo-binstall
       - name: Install JavaScript dependencies
         run: npm ci
       - name: Generate Tauri icons
-        run: tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
+        run: cargo tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
       - name: Initialize Android project
         run: npm run android:init
       - name: Build Android packages
