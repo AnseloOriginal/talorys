@@ -54,6 +54,8 @@ jobs:
         run: cargo install tauri-cli --version "^2.0" --locked
       - name: Install JavaScript dependencies
         run: npm ci
+      - name: Generate Tauri icons
+        run: tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
       - name: Build desktop bundles
         run: npm run tauri:build
       - uses: actions/upload-artifact@v4
@@ -102,6 +104,8 @@ jobs:
         run: cargo install tauri-cli --version "^2.0" --locked
       - name: Install JavaScript dependencies
         run: npm ci
+      - name: Generate Tauri icons
+        run: tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
       - name: Initialize Android project
         run: npm run android:init
       - name: Build Android packages
