@@ -151,8 +151,23 @@ function taskCategory(task: Task, now: number, nextDay: number): TaskCategory {
 
 async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
   const cached = await readCachedResponse<TodayOverview>("/today");
-  if (!cached) return undefined;
+  const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+  const hasLocalTasks = await hasEntityState("task");
+  const localProjects = await listEntities<Project>("project");
+  const hasLocalProjects = await hasEntityState("project");
+  if (!cached && !snapshotLoaded && !hasLocalTasks && !hasLocalProjects) return undefined;
+
   const { now, nextDay } = await dayBounds();
+  const settings = await readCachedResponse<Settings>("/settings");
+  let timezone = settings?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone });
+  } catch {
+    timezone = "UTC";
+  }
+  const dateParts = getZonedParts(new Date(now), timezone);
+  const localDate = `${dateParts.year}-${String(dateParts.month).padStart(2, "0")}-${String(dateParts.day).padStart(2, "0")}`;
+
   const open = all.filter((task) => task.status !== "done");
   const overdue = open.filter((task) => taskCategory(task, now, nextDay) === "overdue");
   const today = open.filter((task) => taskCategory(task, now, nextDay) === "today");
@@ -167,12 +182,19 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
         Number(b.status === "in_progress") - Number(a.status === "in_progress") || a.created_at.localeCompare(b.created_at);
     })
     .slice(0, 3);
-  const projects = cached.projects.map((project) => {
+  const projects = localProjects.map((project) => {
     const projectTasks = open.filter((task) => task.project_id === project.id);
     const projectOverdue = projectTasks.filter((task) => taskCategory(task, now, nextDay) === "overdue");
     const dueSoon = projectTasks.filter((task) => task.due_at !== null && Date.parse(task.due_at) < nextDay + 7 * 86_400_000);
     const nextDue = projectTasks.map((task) => task.due_at).filter((value): value is string => value !== null).sort()[0] ?? null;
-    return { ...project, open_tasks: projectTasks.length, overdue_tasks: projectOverdue.length, due_soon_tasks: dueSoon.length, next_due_at: nextDue };
+    return {
+      ...project,
+      open_tasks: projectTasks.length,
+      overdue_tasks: projectOverdue.length,
+      due_soon_tasks: dueSoon.length,
+      next_due_at: nextDue,
+      last_activity_at: project.updated_at,
+    };
   });
   const counts = { open: open.length, overdue: overdue.length, today: today.length, upcoming: upcoming.length };
   const approaching = projects.find((project) => project.due_soon_tasks > 0 || project.overdue_tasks > 0);
@@ -186,9 +208,11 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
         : counts.open === 0
           ? { kind: "create_first_task" as const }
           : null;
+
   return {
-    ...cached,
     generated_at: new Date().toISOString(),
+    timezone: cached?.timezone ?? timezone,
+    local_date: cached?.local_date ?? localDate,
     counts,
     focus,
     tasks: {
@@ -197,7 +221,9 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
       upcoming: sortTasks(upcoming).slice(0, 5),
     },
     projects,
+    automations: cached?.automations ?? [],
     suggestion,
+    ...(cached?.events ? { events: cached.events } : {}),
   };
 }
 
