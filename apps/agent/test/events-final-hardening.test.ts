@@ -892,7 +892,7 @@ describe("P3 #9 — Lazy approval expiration maintenance", () => {
 });
 
 describe("P3 #11 — Migration 13 compatibility (fresh install, v12 -> v13 upgrade, idempotency)", () => {
-  it("supports fresh v0->v13 install, v12->v13 upgrade preserving personal data, idempotent re-run, and schema constraints", async () => {
+  it("supports fresh install, v12->v13 upgrade preserving personal data, idempotent re-run, and schema constraints", async () => {
     const stub = await getAgentByName(
       (env as unknown as { TalorysAgent: DurableObjectNamespace<TalorysAgent> }).TalorysAgent,
       `migration-v12-upgrade-${crypto.randomUUID().slice(0, 8)}`,
@@ -900,10 +900,10 @@ describe("P3 #11 — Migration 13 compatibility (fresh install, v12 -> v13 upgra
     await runInDurableObject(stub, async (agent: TalorysAgent) => {
       const db: Database = agent.services.db;
 
-      // 1. Fresh DO starts cleanly at LATEST_SCHEMA_VERSION (13) and re-run is idempotent
+      // 1. Fresh DO applies all migrations, including the newer offline-sync migration.
       expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
-      expect(LATEST_SCHEMA_VERSION).toBe(13);
-      expect(migrate(db)).toBe(13);
+      expect(LATEST_SCHEMA_VERSION).toBe(14);
+      expect(migrate(db)).toBe(14);
 
       // 2. Simulate upgrading from a v12 (v0.3.0) database with pre-existing personal data
       const task = agent.services.tasks.create({ title: "Pre-upgrade task" });
@@ -920,7 +920,7 @@ describe("P3 #11 — Migration 13 compatibility (fresh install, v12 -> v13 upgra
       expect(schemaVersion(db)).toBe(12);
 
       // Upgrade v12 -> v13
-      expect(migrate(db)).toBe(13);
+      expect(migrate(db, MIGRATIONS.filter((migration) => migration.version <= 13))).toBe(13);
       expect(schemaVersion(db)).toBe(13);
 
       // Personal tasks, notes, and memories remain completely intact
