@@ -42,8 +42,13 @@ jobs:
           fallback: cargo-binstall
       - name: Install JavaScript dependencies
         run: npm ci
-      - name: Generate Tauri icons
-        run: cargo tauri icon apps/web/public/icon-512.png --output apps/web/src-tauri/icons
+      - name: Generate and verify Tauri icons
+        working-directory: apps/web/src-tauri
+        run: |
+          cargo tauri icon ../public/icon-512.png --output icons
+          ls -la icons
+          test -f icons/icon.ico
+          test -f icons/32x32.png
       - name: Build desktop bundles
         run: npm run tauri:build
       - uses: actions/upload-artifact@v4
