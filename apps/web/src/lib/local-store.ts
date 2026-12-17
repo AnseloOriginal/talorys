@@ -44,7 +44,7 @@ export function localStoreAvailable(): boolean {
 function openDatabase(): Promise<IDBDatabase> {
   if (!localStoreAvailable()) return Promise.reject(new Error("Local storage is unavailable in this browser."));
   if (opening) return opening;
-  opening = new Promise((resolve, reject) => {
+  opening = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
@@ -61,7 +61,7 @@ function openDatabase(): Promise<IDBDatabase> {
     opening = undefined;
     throw error;
   });
-  return opening;
+  return opening!;
 }
 
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
@@ -201,7 +201,7 @@ export async function queueEntityMutation(
   const transaction = db.transaction([STORE_ENTITIES, STORE_OUTBOX, STORE_DELETED], "readwrite");
   const key = entityKey(entity, entityId);
   if (action === "upsert") {
-    transaction.objectStore(STORE_ENTITIES).put({ key, entity, value } satisfies EntityRecord);
+    transaction.objectStore(STORE_ENTITIES).put({ key, entity, value: value! } satisfies EntityRecord);
     transaction.objectStore(STORE_DELETED).delete(key);
   } else {
     transaction.objectStore(STORE_ENTITIES).delete(key);
