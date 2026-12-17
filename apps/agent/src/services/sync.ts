@@ -16,7 +16,7 @@ function table(entity: Entity): string {
 
 function normalizeTimestamp(value: string): string {
   const timestamp = new Date(value);
-  if (!Number.isFinite(timestamp.getTime())) throw new ValidationError("Invalid sync timestamp.");
+  if (!Number.isFinite(timestamp.getTime())) throw new Error("Invalid sync timestamp.");
   return timestamp.toISOString();
 }
 
