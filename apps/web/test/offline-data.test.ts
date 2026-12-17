@@ -1,5 +1,38 @@
-import { describe, expect, it } from "vitest";
-import { canCachePath } from "../src/lib/offline-data";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { canCachePath, offlineRead } from "../src/lib/offline-data";
+
+const task = {
+  id: "task-1",
+  title: "Finish offline dashboard",
+  description: "",
+  status: "in_progress" as const,
+  priority: "high" as const,
+  due_at: null,
+  project_id: "project-1",
+  created_at: "2026-01-01T00:00:00.000Z",
+  updated_at: "2026-01-01T00:00:00.000Z",
+  completed_at: null,
+};
+const project = {
+  id: "project-1",
+  name: "Offline work",
+  description: "",
+  status: "active" as const,
+  created_at: "2026-01-01T00:00:00.000Z",
+  updated_at: "2026-01-01T00:00:00.000Z",
+};
+
+vi.mock("../src/lib/local-store", () => ({
+  cacheResponse: vi.fn(),
+  getMeta: vi.fn(async (key: string) => key === "snapshot-loaded" ? true : undefined),
+  getEntity: vi.fn(),
+  hasEntityState: vi.fn(async () => true),
+  listEntities: vi.fn(async (entity: string) => entity === "task" ? [task] : entity === "project" ? [project] : []),
+  queueEntityMutation: vi.fn(),
+  readCachedResponse: vi.fn(async (path: string) => path === "/settings" ? { timezone: "UTC" } : undefined),
+  setMeta: vi.fn(),
+  storeEntities: vi.fn(),
+}));
 
 describe("offline API cache policy", () => {
   it("caches user-visible data while excluding credentials and session endpoints", () => {
@@ -10,5 +43,30 @@ describe("offline API cache policy", () => {
     expect(canCachePath("/remote/tokens")).toBe(false);
     expect(canCachePath("/mcp/servers")).toBe(false);
     expect(canCachePath("/push/key")).toBe(false);
+  });
+});
+
+describe("offline today overview", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("reconstructs the dashboard from local tasks and projects without a cached /today response", async () => {
+    const result = await offlineRead<{
+      counts: { open: number; today: number };
+      focus: { id: string }[];
+      projects: { id: string; open_tasks: number; last_activity_at: string }[];
+      tasks: { today: { id: string }[] };
+    }>("/today");
+
+    expect(result?.counts.open).toBe(1);
+    expect(result?.counts.today).toBe(1);
+    expect(result?.focus.map((item) => item.id)).toEqual(["task-1"]);
+    expect(result?.tasks.today.map((item) => item.id)).toEqual(["task-1"]);
+    expect(result?.projects).toEqual([
+      expect.objectContaining({
+        id: "project-1",
+        open_tasks: 1,
+        last_activity_at: project.updated_at,
+      }),
+    ]);
   });
 });
