@@ -55,6 +55,49 @@ describe("offline sync", () => {
     expect((await c.json("/api/tasks?limit=500")).tasks.some((item: { id: string }) => item.id === taskId)).toBe(false);
   });
 
+  it("keeps the newest timestamped edit and rejects stale edits and deletes", async () => {
+    const c = await loggedIn();
+    const id = "77777777-7777-4777-8777-777777777777";
+    const base = {
+      entity: "project",
+      action: "upsert",
+      entity_id: id,
+      payload: { name: "Initial", description: "", status: "active" },
+    };
+    const send = (mutation_id: string, client_updated_at: string, name: string) =>
+      c.json("/api/sync", {
+        method: "POST",
+        body: {
+          mutations: [{
+            ...base,
+            mutation_id,
+            client_updated_at,
+            payload: { ...base.payload, name },
+          }],
+        },
+      });
+
+    expect((await send("88888888-8888-4888-8888-888888888888", "2026-01-01T00:00:00.000Z", "Initial")).results[0].applied).toBe(true);
+    expect((await send("99999999-9999-4999-8999-999999999999", "2026-01-03T00:00:00.000Z", "Newest")).results[0].applied).toBe(true);
+    expect((await send("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "2026-01-02T00:00:00.000Z", "Stale")).results[0].applied).toBe(false);
+
+    const staleDelete = await c.json("/api/sync", {
+      method: "POST",
+      body: {
+        mutations: [{
+          mutation_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          entity: "project",
+          action: "delete",
+          entity_id: id,
+          client_updated_at: "2026-01-02T12:00:00.000Z",
+        }],
+      },
+    });
+    expect(staleDelete.results[0].applied).toBe(false);
+    const snapshot = await c.json("/api/sync/snapshot");
+    expect(snapshot.projects.find((item: { id: string }) => item.id === id)?.name).toBe("Newest");
+  });
+
   it("requires an authenticated owner session for snapshots and mutations", async () => {
     const anonymous = client();
     expect((await anonymous.call("/api/sync/snapshot")).status).toBe(401);
