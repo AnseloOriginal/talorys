@@ -155,8 +155,9 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
   const hasLocalTasks = await hasEntityState("task");
   const localProjects = await listEntities<Project>("project");
   const hasLocalProjects = await hasEntityState("project");
-  if (!cached && !snapshotLoaded && !hasLocalTasks && !hasLocalProjects) return undefined;
+  if (!snapshotLoaded && !hasLocalTasks && !hasLocalProjects) return cached;
 
+  const projectRecords = hasLocalProjects || snapshotLoaded ? localProjects : cached?.projects ?? [];
   const { now, nextDay } = await dayBounds();
   const settings = await readCachedResponse<Settings>("/settings");
   let timezone = settings?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -182,7 +183,7 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
         Number(b.status === "in_progress") - Number(a.status === "in_progress") || a.created_at.localeCompare(b.created_at);
     })
     .slice(0, 3);
-  const projects = localProjects.map((project) => {
+  const projects = projectRecords.map((project) => {
     const projectTasks = open.filter((task) => task.project_id === project.id);
     const projectOverdue = projectTasks.filter((task) => taskCategory(task, now, nextDay) === "overdue");
     const dueSoon = projectTasks.filter((task) => task.due_at !== null && Date.parse(task.due_at) < nextDay + 7 * 86_400_000);
