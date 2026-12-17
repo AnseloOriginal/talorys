@@ -1,26 +1,28 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { canCachePath, offlineRead } from "../src/lib/offline-data";
 
-const task = {
-  id: "task-1",
-  title: "Finish offline dashboard",
-  description: "",
-  status: "in_progress" as const,
-  priority: "high" as const,
-  due_at: null,
-  project_id: "project-1",
-  created_at: "2026-01-01T00:00:00.000Z",
-  updated_at: "2026-01-01T00:00:00.000Z",
-  completed_at: null,
-};
-const project = {
-  id: "project-1",
-  name: "Offline work",
-  description: "",
-  status: "active" as const,
-  created_at: "2026-01-01T00:00:00.000Z",
-  updated_at: "2026-01-01T00:00:00.000Z",
-};
+const { task, project } = vi.hoisted(() => ({
+  task: {
+    id: "task-1",
+    title: "Finish offline dashboard",
+    description: "",
+    status: "in_progress" as const,
+    priority: "high" as const,
+    due_at: null,
+    project_id: "project-1",
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+    completed_at: null,
+  },
+  project: {
+    id: "project-1",
+    name: "Offline work",
+    description: "",
+    status: "active" as const,
+    created_at: "2026-01-01T00:00:00.000Z",
+    updated_at: "2026-01-01T00:00:00.000Z",
+  },
+}));
 
 vi.mock("../src/lib/local-store", () => ({
   cacheResponse: vi.fn(),
