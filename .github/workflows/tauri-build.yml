@@ -1,0 +1,111 @@
+name: Tauri builds
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/tauri-build.yml"
+      - "apps/web/**"
+      - "package.json"
+      - "package-lock.json"
+      - "packages/shared/**"
+  pull_request:
+    paths:
+      - ".github/workflows/tauri-build.yml"
+      - "apps/web/**"
+      - "package.json"
+      - "package-lock.json"
+      - "packages/shared/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Desktop (${{ matrix.platform }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            patchelf
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Build desktop bundles
+        run: npm run tauri:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talorys-${{ runner.os }}-desktop
+          path: apps/web/src-tauri/target/release/bundle/
+          if-no-files-found: error
+
+  android:
+    name: Android
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libxdo-dev \
+            patchelf
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK components
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Configure Android NDK
+        run: echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version "^2.0" --locked
+      - name: Install JavaScript dependencies
+        run: npm ci
+      - name: Initialize Android project
+        run: npm run android:init
+      - name: Build Android packages
+        run: npm run android:build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: talorys-android
+          path: apps/web/src-tauri/gen/android/app/build/outputs/
+          if-no-files-found: error

@@ -55,6 +55,8 @@ npm run android:build
 
 Android builds use the configured Android SDK/NDK and signing settings; the generated project lives under `apps/web/src-tauri/gen/android`. The current shell is a packaging target. Native owner-password sign-in and API access still require a native-scoped session before the bundled app can connect to a Cloudflare deployment.
 
+The `Tauri builds` GitHub Actions workflow builds desktop bundles for Linux, macOS and Windows, plus Android packages, on relevant pushes and pull requests. It also supports manual runs; resulting installers and Android packages are uploaded as workflow artifacts.
+
 ### Offline data and sync
 
 The web app stores tasks, notes, projects, cached API responses and queued edits in browser IndexedDB. Tasks, notes and projects can be read and edited offline; other cached API data is read-only. Online edits are sent immediately, while edits created offline remain queued until connectivity returns and the owner selects **Sync now**. Concurrent server/local edits use last-write-wins based on update timestamps. Logging out clears the local database.
