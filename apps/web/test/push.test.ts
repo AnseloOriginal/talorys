@@ -73,7 +73,7 @@ describe("push registration", () => {
     requestPermission.mockResolvedValue("granted");
     fetcher.mockResolvedValue(successResponse());
     vi.stubGlobal("Notification", { permission: "default", requestPermission });
-    vi.stubGlobal("navigator", { serviceWorker: { register, getRegistration: async () => registration } });
+    vi.stubGlobal("navigator", { onLine: true, userAgent: "Vitest", platform: "Linux", maxTouchPoints: 0, serviceWorker: { register, getRegistration: async () => registration } });
     vi.stubGlobal("fetch", fetcher);
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: vi.fn(), removeItem: removeDeviceId });
     const session = new Map<string, string>();
