@@ -1,21 +1,6 @@
 name: Tauri builds
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/tauri-build.yml"
-      - "apps/web/**"
-      - "package.json"
-      - "package-lock.json"
-      - "packages/shared/**"
-  pull_request:
-    paths:
-      - ".github/workflows/tauri-build.yml"
-      - "apps/web/**"
-      - "package.json"
-      - "package-lock.json"
-      - "packages/shared/**"
   workflow_dispatch:
 
 permissions:
