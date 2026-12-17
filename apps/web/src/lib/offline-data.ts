@@ -1,0 +1,401 @@
+import {
+  noteCreateSchema,
+  noteUpdateSchema,
+  projectCreateSchema,
+  projectUpdateSchema,
+  taskCreateSchema,
+  taskUpdateSchema,
+  getZonedParts,
+  zonedTimeToUtc,
+  type Note,
+  type Project,
+  type Settings,
+  type Task,
+  type TaskCategory,
+  type TodayOverview,
+} from "@talorys/shared";
+import {
+  cacheResponse,
+  getMeta,
+  getEntity,
+  hasEntityState,
+  listEntities,
+  queueEntityMutation,
+  readCachedResponse,
+  setMeta,
+  storeEntities,
+  type Entity,
+  type EntityValue,
+} from "./local-store";
+
+const cacheExcluded = [
+  /^\/auth(?:\/|$)/,
+  /^\/remote(?:\/|$)/,
+  /^\/mcp(?:\/|$)/,
+  /^\/push(?:\/|$)/,
+];
+
+export class OfflineNotFoundError extends Error {
+  constructor() {
+    super("This item is not available in the local copy.");
+  }
+}
+
+export function canCachePath(path: string): boolean {
+  return !cacheExcluded.some((pattern) => pattern.test(path));
+}
+
+function isOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine;
+}
+
+function priorities(task: Task): number {
+  return { urgent: 0, high: 1, medium: 2, low: 3 }[task.priority];
+}
+
+function sortTasks(tasks: Task[]): Task[] {
+  return tasks.sort((a, b) => {
+    if (a.due_at === null && b.due_at !== null) return 1;
+    if (a.due_at !== null && b.due_at === null) return -1;
+    return (a.due_at ?? "").localeCompare(b.due_at ?? "") || priorities(a) - priorities(b) || a.created_at.localeCompare(b.created_at);
+  });
+}
+
+async function dayBounds(): Promise<{ now: number; nextDay: number }> {
+  const now = new Date();
+  const settings = await readCachedResponse<Settings>("/settings");
+  let timeZone = settings?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone });
+  } catch {
+    timeZone = "UTC";
+  }
+  const parts = getZonedParts(now, timeZone);
+  const next = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + 1));
+  return {
+    now: now.getTime(),
+    nextDay: zonedTimeToUtc(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), 0, 0, timeZone).getTime(),
+  };
+}
+
+async function filteredTasks(path: string, all: Task[]): Promise<unknown> {
+  const url = new URL(path, "https://local.invalid");
+  const bounds = await dayBounds();
+  if (url.pathname === "/tasks/categories") {
+    const category = (url.searchParams.get("category") ?? "open") as TaskCategory;
+    const projectId = url.searchParams.get("project_id");
+    const now = bounds.now;
+    const nextDay = bounds.nextDay;
+    const categoryTasks = all.filter((task) => {
+      if (projectId && task.project_id !== projectId) return false;
+      const due = task.due_at ? Date.parse(task.due_at) : null;
+      switch (category) {
+        case "completed":
+          return task.status === "done";
+        case "open":
+          return task.status !== "done";
+        case "overdue":
+          return task.status !== "done" && due !== null && due < now;
+        case "today":
+          return task.status !== "done" && ((due !== null && due >= now && due < nextDay) || (due === null && task.status === "in_progress"));
+        case "upcoming":
+          return task.status !== "done" && due !== null && due >= nextDay;
+        case "unscheduled":
+          return task.status !== "done" && due === null && task.status !== "in_progress";
+        default:
+          return false;
+      }
+    });
+    const counts: Record<TaskCategory, number> = {
+      open: all.filter((task) => task.status !== "done" && (!projectId || task.project_id === projectId)).length,
+      completed: all.filter((task) => task.status === "done" && (!projectId || task.project_id === projectId)).length,
+      overdue: all.filter((task) => task.status !== "done" && task.due_at !== null && Date.parse(task.due_at) < now && (!projectId || task.project_id === projectId)).length,
+      today: all.filter((task) => task.status !== "done" && ((task.due_at !== null && Date.parse(task.due_at) >= now && Date.parse(task.due_at) < nextDay) || (task.due_at === null && task.status === "in_progress")) && (!projectId || task.project_id === projectId)).length,
+      upcoming: all.filter((task) => task.status !== "done" && task.due_at !== null && Date.parse(task.due_at) >= nextDay && (!projectId || task.project_id === projectId)).length,
+      unscheduled: all.filter((task) => task.status !== "done" && task.due_at === null && task.status !== "in_progress" && (!projectId || task.project_id === projectId)).length,
+    };
+    const limit = Number(url.searchParams.get("limit") ?? 200);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    return { tasks: sortTasks(categoryTasks).slice(offset, offset + limit), counts };
+  }
+
+  const query = url.searchParams.get("q")?.toLocaleLowerCase();
+  const projectId = url.searchParams.get("project_id");
+  const status = url.searchParams.get("status") ?? "all";
+  const view = url.searchParams.get("view") ?? "all";
+  let tasks = all.filter((task) => {
+    if (projectId && task.project_id !== projectId) return false;
+    if (status === "open" && task.status === "done") return false;
+    if (status !== "all" && status !== "open" && task.status !== status) return false;
+    if (query && !`${task.title}\n${task.description}`.toLocaleLowerCase().includes(query)) return false;
+    const due = task.due_at ? Date.parse(task.due_at) : null;
+    if (view === "completed") return task.status === "done";
+    if (view === "overdue") return task.status !== "done" && due !== null && due < bounds.now;
+    if (view === "today") return task.status !== "done" && ((due !== null && due < bounds.nextDay) || (due === null && task.status === "in_progress"));
+    if (view === "upcoming") return task.status !== "done" && ((due !== null && due >= bounds.nextDay) || (due === null && task.status !== "in_progress"));
+    return true;
+  });
+  tasks = sortTasks(tasks);
+  const limit = Number(url.searchParams.get("limit") ?? 200);
+  return { tasks: tasks.slice(0, limit), today: { start: "", end: "" } };
+}
+
+function taskCategory(task: Task, now: number, nextDay: number): TaskCategory {
+  if (task.status === "done") return "completed";
+  if (!task.due_at) return task.status === "in_progress" ? "today" : "unscheduled";
+  const due = Date.parse(task.due_at);
+  if (due < now) return "overdue";
+  if (due < nextDay) return "today";
+  return "upcoming";
+}
+
+async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
+  const cached = await readCachedResponse<TodayOverview>("/today");
+  if (!cached) return undefined;
+  const { now, nextDay } = await dayBounds();
+  const open = all.filter((task) => task.status !== "done");
+  const overdue = open.filter((task) => taskCategory(task, now, nextDay) === "overdue");
+  const today = open.filter((task) => taskCategory(task, now, nextDay) === "today");
+  const upcoming = open.filter((task) => taskCategory(task, now, nextDay) === "upcoming");
+  const focus = [...open]
+    .sort((a, b) => {
+      const bucket = (task: Task) => {
+        const category = taskCategory(task, now, nextDay);
+        return category === "overdue" ? 0 : category === "today" ? 1 : category === "upcoming" ? 2 : 3;
+      };
+      return bucket(a) - bucket(b) || priorities(a) - priorities(b) || (a.due_at ?? "").localeCompare(b.due_at ?? "") ||
+        Number(b.status === "in_progress") - Number(a.status === "in_progress") || a.created_at.localeCompare(b.created_at);
+    })
+    .slice(0, 3);
+  const projects = cached.projects.map((project) => {
+    const projectTasks = open.filter((task) => task.project_id === project.id);
+    const projectOverdue = projectTasks.filter((task) => taskCategory(task, now, nextDay) === "overdue");
+    const dueSoon = projectTasks.filter((task) => task.due_at !== null && Date.parse(task.due_at) < nextDay + 7 * 86_400_000);
+    const nextDue = projectTasks.map((task) => task.due_at).filter((value): value is string => value !== null).sort()[0] ?? null;
+    return { ...project, open_tasks: projectTasks.length, overdue_tasks: projectOverdue.length, due_soon_tasks: dueSoon.length, next_due_at: nextDue };
+  });
+  const counts = { open: open.length, overdue: overdue.length, today: today.length, upcoming: upcoming.length };
+  const approaching = projects.find((project) => project.due_soon_tasks > 0 || project.overdue_tasks > 0);
+  const active = projects.find((project) => project.open_tasks > 0);
+  const suggestion = counts.overdue > 0
+    ? { kind: "review_overdue" as const, count: counts.overdue }
+    : approaching
+      ? { kind: "plan_project" as const, project_id: approaching.id, project_name: approaching.name, count: approaching.due_soon_tasks + approaching.overdue_tasks }
+      : active
+        ? { kind: "review_project" as const, project_id: active.id, project_name: active.name, count: active.open_tasks }
+        : counts.open === 0
+          ? { kind: "create_first_task" as const }
+          : null;
+  return {
+    ...cached,
+    generated_at: new Date().toISOString(),
+    counts,
+    focus,
+    tasks: {
+      overdue: sortTasks(overdue).slice(0, 5),
+      today: sortTasks(today).slice(0, 8),
+      upcoming: sortTasks(upcoming).slice(0, 5),
+    },
+    projects,
+    suggestion,
+  };
+}
+
+async function localEntityRead<T>(path: string): Promise<T | undefined> {
+  const url = new URL(path, "https://local.invalid");
+  const parts = url.pathname.split("/").filter(Boolean);
+  const [collection, id] = parts;
+  if (collection === "tasks") {
+    const all = await listEntities<Task>("task");
+    const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+    const hasState = (await hasEntityState("task")) || snapshotLoaded;
+    if (!hasState) return undefined;
+    if (id && id !== "categories") {
+      const task = await getEntity<Task>("task", decodeURIComponent(id));
+      if (!task && snapshotLoaded) throw new OfflineNotFoundError();
+      return (task ? { task } : undefined) as T | undefined;
+    }
+    return await filteredTasks(path, all) as T;
+  }
+  if (collection === "notes") {
+    const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+    if (id) {
+      const note = await getEntity<Note>("note", decodeURIComponent(id));
+      if (!note && snapshotLoaded) throw new OfflineNotFoundError();
+      return (note ? { note } : undefined) as T | undefined;
+    }
+    if (!(await hasEntityState("note")) && !snapshotLoaded) return undefined;
+    const query = url.searchParams.get("q")?.toLocaleLowerCase();
+    const projectId = url.searchParams.get("project_id");
+    const notes = (await listEntities<Note>("note"))
+      .filter((note) => (!projectId || note.project_id === projectId) && (!query || `${note.title}\n${note.content}`.toLocaleLowerCase().includes(query)))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+    return { notes } as T;
+  }
+  if (collection === "projects") {
+    const projects = await listEntities<Project>("project");
+    const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+    if (!(await hasEntityState("project")) && !snapshotLoaded) return undefined;
+    if (id) {
+      const project = projects.find((item) => item.id === decodeURIComponent(id));
+      if (!project) {
+        if (snapshotLoaded) throw new OfflineNotFoundError();
+        return undefined;
+      }
+      const tasks = await listEntities<Task>("task");
+      return {
+        project,
+        task_counts: {
+          open: tasks.filter((task) => task.project_id === project.id && task.status !== "done").length,
+          completed: tasks.filter((task) => task.project_id === project.id && task.status === "done").length,
+        },
+      } as T;
+    }
+    return { projects: projects.sort((a, b) => Number(a.status === "archived") - Number(b.status === "archived") || b.updated_at.localeCompare(a.updated_at)) } as T;
+  }
+  if (url.pathname === "/today") return (await localToday(await listEntities<Task>("task"))) as T | undefined;
+  return undefined;
+}
+
+export async function offlineRead<T>(path: string): Promise<T | undefined> {
+  const localEntity = await localEntityRead<T>(path);
+  if (localEntity !== undefined) return localEntity;
+  return readCachedResponse<T>(path);
+}
+
+export async function cacheApiResponse(path: string, value: unknown): Promise<void> {
+  if (!canCachePath(path)) return;
+  await cacheResponse(path, value);
+  if (path === "/sync/snapshot" && value && typeof value === "object") {
+    const snapshot = value as { tasks?: Task[]; notes?: Note[]; projects?: Project[] };
+    if (snapshot.tasks) await storeEntities("task", snapshot.tasks, true);
+    if (snapshot.notes) await storeEntities("note", snapshot.notes, true);
+    if (snapshot.projects) await storeEntities("project", snapshot.projects, true);
+    await setMeta("snapshot-loaded", true);
+    return;
+  }
+  const url = new URL(path, "https://local.invalid");
+  const parts = url.pathname.split("/").filter(Boolean);
+  const collection = parts[0];
+  if (collection === "tasks" && value && typeof value === "object") {
+    const body = value as { task?: Task; tasks?: Task[] };
+    const records = body.task ? [body.task] : body.tasks;
+    if (records) await storeEntities("task", records);
+  } else if (collection === "notes" && value && typeof value === "object") {
+    const body = value as { note?: Note; notes?: Note[] };
+    const records = body.note ? [body.note] : body.notes;
+    if (records) await storeEntities("note", records);
+  } else if (collection === "projects" && value && typeof value === "object") {
+    const body = value as { project?: Project; projects?: Project[] };
+    const records = body.project ? [body.project] : body.projects;
+    if (records) await storeEntities("project", records);
+  }
+}
+
+export async function localMutation(
+  path: string,
+  method: string,
+  body: unknown,
+): Promise<{ handled: true; value: unknown; mutationIds: string[] } | { handled: false }> {
+  const url = new URL(path, "https://local.invalid");
+  const [, collection, rawId] = url.pathname.split("/");
+  const entity = ({ tasks: "task", notes: "note", projects: "project" } as const)[collection as "tasks" | "notes" | "projects"];
+  if (!entity || (method !== "POST" && method !== "PATCH" && method !== "DELETE")) return { handled: false };
+  if (collection === "tasks" && url.pathname === "/tasks/categories") return { handled: false };
+
+  const id = rawId ? decodeURIComponent(rawId) : crypto.randomUUID();
+  const updatedAt = new Date().toISOString();
+  if (method === "DELETE") {
+    const previous = await getEntity(entity, id);
+    if (!previous && isOnline()) return { handled: false };
+    const mutationIds: string[] = [];
+    if (entity === "project") {
+      const tasks = await listEntities<Task>("task");
+      const notes = await listEntities<Note>("note");
+      for (const task of tasks) {
+        if (task.project_id === id) {
+          const mutation = await queueEntityMutation("task", task.id, "upsert", { ...task, project_id: null, updated_at: updatedAt });
+          mutationIds.push(mutation.mutation_id);
+        }
+      }
+      for (const note of notes) {
+        if (note.project_id === id) {
+          const mutation = await queueEntityMutation("note", note.id, "upsert", { ...note, project_id: null, updated_at: updatedAt });
+          mutationIds.push(mutation.mutation_id);
+        }
+      }
+    }
+    const mutation = await queueEntityMutation(entity, id, "delete");
+    mutationIds.push(mutation.mutation_id);
+    return { handled: true, value: { deleted: true }, mutationIds };
+  }
+
+  const input = (body ?? {}) as Record<string, unknown>;
+  const previous = rawId ? await getEntity(entity, id) : undefined;
+  if (method === "PATCH" && !previous) return { handled: false };
+  const parsed =
+    entity === "task"
+      ? method === "POST"
+        ? taskCreateSchema.parse(input)
+        : taskUpdateSchema.parse(input)
+      : entity === "note"
+        ? method === "POST"
+          ? noteCreateSchema.parse(input)
+          : noteUpdateSchema.parse(input)
+        : method === "POST"
+          ? projectCreateSchema.parse(input)
+          : projectUpdateSchema.parse(input);
+  const value = buildEntity(entity, id, updatedAt, parsed, previous);
+  const mutation = await queueEntityMutation(entity, id, "upsert", value);
+  return { handled: true, value: { [entity]: value }, mutationIds: [mutation.mutation_id] };
+}
+
+function buildEntity(entity: Entity, id: string, updatedAt: string, input: unknown, previous?: EntityValue): EntityValue {
+  if (entity === "task") {
+    const fields = input as Partial<Task>;
+    const old = previous as Task | undefined;
+    const status = fields.status ?? old?.status ?? "todo";
+    return {
+      id,
+      created_at: old?.created_at ?? updatedAt,
+      updated_at: updatedAt,
+      title: fields.title ?? old?.title ?? "",
+      description: fields.description ?? old?.description ?? "",
+      status,
+      priority: fields.priority ?? old?.priority ?? "medium",
+      due_at: fields.due_at === undefined ? old?.due_at ?? null : fields.due_at,
+      project_id: fields.project_id === undefined ? old?.project_id ?? null : fields.project_id,
+      completed_at: status === "done" ? ((old?.status === "done" ? old.completed_at : updatedAt) as string | null) : null,
+    };
+  }
+  if (entity === "note") {
+    const fields = input as Partial<Note>;
+    const old = previous as Note | undefined;
+    return {
+      id,
+      created_at: old?.created_at ?? updatedAt,
+      updated_at: updatedAt,
+      title: fields.title ?? old?.title ?? "",
+      content: fields.content ?? old?.content ?? "",
+      project_id: fields.project_id === undefined ? old?.project_id ?? null : fields.project_id,
+    };
+  }
+  const fields = input as Partial<Project>;
+  const old = previous as Project | undefined;
+  return {
+    id,
+    created_at: old?.created_at ?? updatedAt,
+    updated_at: updatedAt,
+    name: fields.name ?? old?.name ?? "",
+    description: fields.description ?? old?.description ?? "",
+    status: fields.status ?? old?.status ?? "active",
+  };
+}
+
+export function isOffline(): boolean {
+  return !isOnline();
+}
+
+export function entityResponseValue(entity: Entity, value: EntityValue): unknown {
+  return { [entity]: value };
+}

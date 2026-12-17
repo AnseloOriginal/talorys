@@ -529,6 +529,26 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 14,
+    name: "offline sync",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_sync_mutations (
+        mutation_id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project')),
+        entity_id TEXT NOT NULL,
+        applied INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_sync_mutations_created ON tal_sync_mutations(created_at)`,
+      `CREATE TABLE IF NOT EXISTS tal_sync_tombstones (
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project')),
+        entity_id TEXT NOT NULL,
+        deleted_at TEXT NOT NULL,
+        PRIMARY KEY (entity, entity_id)
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

@@ -15,6 +15,7 @@ import { remoteAuth } from "../remote/middleware";
 import { remoteRoutes } from "../remote/routes";
 import { mcpRoutes } from "../mcp/routes";
 import { eventIngestRoutes, eventRoutes } from "./routes/events";
+import { syncRoutes } from "./routes/sync";
 
 export interface AppEnv {
   Bindings: { agent: TalorysAgent; env: Env };
@@ -52,6 +53,7 @@ export function createApi() {
   app.route("/auth", authRoutes);
   app.route("/", chatRoutes);
   app.route("/", dataRoutes);
+  app.route("/", syncRoutes);
   app.route("/", automationRoutes);
   app.route("/", pushRoutes);
   app.route("/", remoteRoutes);

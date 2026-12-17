@@ -34,6 +34,17 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "../lib/api";
 import { errorMessage, useToast } from "./toast";
 import { useI18n } from "../lib/i18n";
+import { getMeta, localStoreAvailable } from "../lib/local-store";
+
+let snapshotLoading: Promise<unknown> | undefined;
+
+async function ensureLocalSnapshot(): Promise<void> {
+  if (!localStoreAvailable() || (await getMeta<boolean>("snapshot-loaded"))) return;
+  snapshotLoading ??= api("/sync/snapshot").finally(() => {
+    snapshotLoading = undefined;
+  });
+  await snapshotLoading;
+}
 
 export const keys = {
   settings: ["settings"] as const,
@@ -96,7 +107,15 @@ export function useConversation(id: string | undefined) {
 }
 
 export function useToday() {
-  return useQuery({ queryKey: keys.today, queryFn: () => api<TodayOverview>("/today"), refetchInterval: 60_000, refetchIntervalInBackground: false });
+  return useQuery({
+    queryKey: keys.today,
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<TodayOverview>("/today");
+    },
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
 }
 
 export function useTaskCategory(category: TaskCategory, projectId: string | null, limit: number, offset: number) {
@@ -104,7 +123,10 @@ export function useTaskCategory(category: TaskCategory, projectId: string | null
   if (projectId) params.set("project_id", projectId);
   return useQuery({
     queryKey: [...keys.tasks, "category", category, projectId, limit, offset],
-    queryFn: () => api<TaskCategoryPage>(`/tasks/categories?${params}`),
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<TaskCategoryPage>(`/tasks/categories?${params}`);
+    },
     staleTime: 0,
     refetchInterval: 60_000,
   });
@@ -113,7 +135,10 @@ export function useTaskCategory(category: TaskCategory, projectId: string | null
 export function useTask(id: string | null) {
   return useQuery({
     queryKey: [...keys.tasks, "detail", id],
-    queryFn: () => api<{ task: Task }>(`/tasks/${encodeURIComponent(id ?? "")}`).then((r) => r.task),
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<{ task: Task }>(`/tasks/${encodeURIComponent(id ?? "")}`).then((r) => r.task);
+    },
     enabled: !!id,
   });
 }
@@ -121,7 +146,10 @@ export function useTask(id: string | null) {
 export function useProjectTasks(id: string) {
   return useQuery({
     queryKey: [...keys.tasks, "project", id],
-    queryFn: () => api<{ tasks: Task[] }>(`/tasks?status=open&limit=500&project_id=${encodeURIComponent(id)}`).then((r) => r.tasks),
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<{ tasks: Task[] }>(`/tasks?status=open&limit=500&project_id=${encodeURIComponent(id)}`).then((r) => r.tasks);
+    },
   });
 }
 
@@ -156,17 +184,32 @@ export function useMemoryHistory(id: string | null) {
 export function useNotes(q?: string) {
   return useQuery({
     queryKey: keys.notes(q),
-    queryFn: () => api<{ notes: Note[] }>(`/notes${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => r.notes),
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<{ notes: Note[] }>(`/notes${q ? `?q=${encodeURIComponent(q)}` : ""}`).then((r) => r.notes);
+    },
     placeholderData: (prev) => prev,
   });
 }
 
 export function useProjects() {
-  return useQuery({ queryKey: keys.projects, queryFn: () => api<{ projects: Project[] }>("/projects").then((r) => r.projects) });
+  return useQuery({
+    queryKey: keys.projects,
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<{ projects: Project[] }>("/projects").then((r) => r.projects);
+    },
+  });
 }
 
 export function useProject(id: string) {
-  return useQuery({ queryKey: [...keys.projectDetails, id], queryFn: () => api<ProjectDetail>(`/projects/${encodeURIComponent(id)}`) });
+  return useQuery({
+    queryKey: [...keys.projectDetails, id],
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<ProjectDetail>(`/projects/${encodeURIComponent(id)}`);
+    },
+  });
 }
 
 export function useAutomations() {

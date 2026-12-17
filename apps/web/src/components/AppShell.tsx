@@ -10,6 +10,7 @@ import { useSession } from "../hooks/session";
 import { useNotifications, useSettings } from "../hooks/queries";
 import { cn } from "../lib/utils";
 import { type MessageKey, useI18n } from "../lib/i18n";
+import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-store";
 
 type NavKey = Extract<MessageKey, `nav.${string}`>;
 
@@ -72,6 +73,7 @@ export function AppShell() {
             <Logo />
             <span className="truncate text-[15px] font-semibold tracking-tight">{agentName}</span>
           </div>
+          <SyncStatus />
           {bell}
         </div>
         <nav className="flex-1 space-y-0.5 px-3 py-2" aria-label={t("nav.main")}>
@@ -120,6 +122,7 @@ export function AppShell() {
           <div className="flex items-center gap-2">
             <Logo className="h-6 w-6" />
             <span className="font-semibold tracking-tight">{agentName}</span>
+            <SyncStatus compact />
           </div>
           <div className="flex items-center">
             <NavLink to="/events" className="rounded-lg p-2 text-fg-muted hover:bg-muted" aria-label={t("nav.events")}>
@@ -148,7 +151,10 @@ export function AppShell() {
               key={to}
               to={to}
               className={({ isActive }) =>
-                cn("flex flex-col items-center gap-1 py-2 text-[11px] font-medium", isActive ? "text-accent" : "text-fg-subtle")
+                cn(
+                  "flex flex-col items-center gap-1 py-2 text-[11px] font-medium",
+                  isActive ? "text-accent" : "text-fg-subtle",
+                )
               }
             >
               <Icon className="h-5 w-5" />
@@ -160,5 +166,61 @@ export function AppShell() {
 
       <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} />
     </div>
+  );
+}
+
+function SyncStatus({ compact = false }: { compact?: boolean }) {
+  const { t } = useI18n();
+  const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
+  const [pending, setPending] = useState(0);
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      if (!localStoreAvailable()) return;
+      try {
+        const records = await pendingMutations();
+        const loaded = await getMeta<boolean>("snapshot-loaded");
+        if (active) {
+          setPending(records.length);
+          setSnapshotLoaded(loaded === true);
+        }
+      } catch (error) {
+        console.error("Could not read local sync status.", error);
+      }
+    };
+    const updateOnline = () => setOnline(navigator.onLine);
+    void refresh();
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    window.addEventListener("talorys:sync", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+      window.removeEventListener("talorys:sync", refresh);
+    };
+  }, []);
+
+  const label = !online
+    ? t("sync.offline")
+    : pending
+      ? t("sync.pending", { count: pending })
+      : snapshotLoaded
+        ? t("sync.current")
+        : t("sync.notYet");
+  return (
+    <span
+      role="status"
+      aria-live="polite"
+      title={label}
+      className={cn(
+        "rounded-full border border-border px-2 py-1 text-[10px] font-medium text-fg-muted",
+        compact ? "max-w-24 truncate md:hidden" : "hidden max-w-48 truncate text-xs md:inline-flex",
+      )}
+    >
+      {label}
+    </span>
   );
 }

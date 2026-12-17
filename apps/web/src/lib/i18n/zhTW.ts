@@ -12,6 +12,12 @@ export const zhTW = {
   "common.somethingWentWrong": "發生了一些問題。",
   "common.unreachable": "無法連線至 Talorys。",
   "common.connectionFailed": "無法連線至 Talorys。請檢查網路連線後重試。",
+  "sync.offline": "離線 · 重新連線前，變更會儲存在此裝置",
+  "sync.pending": { other: "有 {count} 項變更等待同步" },
+  "sync.current": "已同步",
+  "sync.notYet": "此裝置尚未同步",
+  "sync.syncNow": "立即同步",
+  "sync.failed": "同步失敗，請重試。",
 
   "error.title": "發生了一些問題",
   "error.body": "無法顯示此頁面。你的資料安全無虞，重新載入通常可以解決問題。",

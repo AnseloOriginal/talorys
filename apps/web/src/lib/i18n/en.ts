@@ -16,6 +16,12 @@ export const en = {
   "common.somethingWentWrong": "Something went wrong.",
   "common.unreachable": "Talorys is unreachable.",
   "common.connectionFailed": "Can't reach Talorys. Check your connection and try again.",
+  "sync.offline": "Offline · edits stay on this device until you reconnect",
+  "sync.pending": { one: "{count} change waiting to sync", other: "{count} changes waiting to sync" },
+  "sync.current": "Synced",
+  "sync.notYet": "Not synced on this device yet",
+  "sync.syncNow": "Sync now",
+  "sync.failed": "Sync failed. Try again.",
 
   "error.title": "Something went wrong",
   "error.body": "This page couldn't be shown. Your data is safe, and reloading usually fixes it.",

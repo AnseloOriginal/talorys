@@ -12,6 +12,12 @@ export const zhCN = {
   "common.somethingWentWrong": "出了点问题。",
   "common.unreachable": "无法连接 Talorys。",
   "common.connectionFailed": "无法连接 Talorys。请检查网络连接后重试。",
+  "sync.offline": "离线 · 重新连接前，修改会保存在此设备上",
+  "sync.pending": { other: "有 {count} 项修改等待同步" },
+  "sync.current": "已同步",
+  "sync.notYet": "此设备尚未同步",
+  "sync.syncNow": "立即同步",
+  "sync.failed": "同步失败，请重试。",
 
   "error.title": "出了点问题",
   "error.body": "无法显示此页面。你的数据很安全，重新加载通常可以解决问题。",

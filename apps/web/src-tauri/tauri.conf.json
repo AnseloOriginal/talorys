@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Talorys",
+  "version": "0.4.0",
+  "identifier": "dev.talorys.app",
+  "build": {
+    "beforeDevCommand": "npm run dev --prefix ../../..",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build -w @talorys/web --prefix ../../..",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Talorys",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 360,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' asset: http://tauri.localhost; connect-src ipc: http://ipc.localhost 'self' https:; img-src 'self' asset: http://tauri.localhost data: blob:; style-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}

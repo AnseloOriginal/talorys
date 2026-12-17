@@ -45,3 +45,9 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+window.addEventListener("talorys:sync", () => {
+  for (const key of [["today"], ["tasks"], ["notes"], ["projects"], ["project-details"]] as const) {
+    void queryClient.invalidateQueries({ queryKey: key });
+  }
+});

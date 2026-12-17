@@ -7,6 +7,7 @@ import { ChatPage } from "./pages/ChatPage";
 import { Spinner, ErrorNotice } from "./components/ui";
 import { Logo } from "./components/Logo";
 import { useI18n } from "./lib/i18n";
+import { OfflineSyncControl } from "./components/OfflineSyncControl";
 
 const TodayPage = lazy(() => import("./pages/TodayPage"));
 const MemoryPage = lazy(() => import("./pages/MemoryPage"));
@@ -40,22 +41,25 @@ export function App() {
   if (!session.authenticated) return <LoginPage configured={session.configured} />;
 
   return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<Navigate to="/today" replace />} />
-        <Route path="today" element={<Lazy><TodayPage /></Lazy>} />
-        <Route path="chat/:conversationId?" element={<ChatPage />} />
-        <Route path="memory" element={<Lazy><MemoryPage /></Lazy>} />
-        <Route path="tasks" element={<Lazy><TasksPage /></Lazy>} />
-        <Route path="projects/:projectId?" element={<Lazy><ProjectsPage /></Lazy>} />
-        <Route path="notes/:noteId?" element={<Lazy><NotesPage /></Lazy>} />
-        <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
-        <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
-        <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
-        <Route path="settings/mcp-oauth" element={<Lazy><McpOAuthCallback /></Lazy>} />
-        <Route path="*" element={<Navigate to="/today" replace />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Navigate to="/today" replace />} />
+          <Route path="today" element={<Lazy><TodayPage /></Lazy>} />
+          <Route path="chat/:conversationId?" element={<ChatPage />} />
+          <Route path="memory" element={<Lazy><MemoryPage /></Lazy>} />
+          <Route path="tasks" element={<Lazy><TasksPage /></Lazy>} />
+          <Route path="projects/:projectId?" element={<Lazy><ProjectsPage /></Lazy>} />
+          <Route path="notes/:noteId?" element={<Lazy><NotesPage /></Lazy>} />
+          <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
+          <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
+          <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
+          <Route path="settings/mcp-oauth" element={<Lazy><McpOAuthCallback /></Lazy>} />
+          <Route path="*" element={<Navigate to="/today" replace />} />
+        </Route>
+      </Routes>
+      <OfflineSyncControl />
+    </>
   );
 }
 

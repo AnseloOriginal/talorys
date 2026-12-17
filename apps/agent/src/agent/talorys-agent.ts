@@ -16,6 +16,9 @@ import { AppError } from "../api/errors";
 import { semanticNeighbors } from "../semantic/neighbors";
 import { CLEF_MODEL, type ClefRun } from "../memory/conflict";
 import type { EventScheduler } from "../events/dispatcher";
+import type { SyncMutation, SyncMutationResult, SyncSnapshot } from "@talorys/shared";
+import { Database } from "../db/database";
+import { applySyncMutations } from "../services/sync";
 
 interface AgentState {
   /** Unread notifications, kept in agent state for cheap polling. */
@@ -42,6 +45,19 @@ export class TalorysAgent extends Agent<Env, AgentState> {
   private _services: Services | null = null;
   /** In-flight chat turns by conversation, for cancellation. */
   readonly activeRuns = new Map<string, AbortController>();
+
+  applySyncMutations(mutations: SyncMutation[]): SyncMutationResult[] {
+    return applySyncMutations(new Database(this.ctx.storage), mutations);
+  }
+
+  readSyncSnapshot(): SyncSnapshot {
+    const db = new Database(this.ctx.storage);
+    return {
+      tasks: db.all<SyncSnapshot["tasks"][number]>(`SELECT * FROM tal_tasks ORDER BY created_at, id`),
+      notes: db.all<SyncSnapshot["notes"][number]>(`SELECT * FROM tal_notes ORDER BY updated_at DESC, id`),
+      projects: db.all<SyncSnapshot["projects"][number]>(`SELECT * FROM tal_projects ORDER BY updated_at DESC, id`),
+    };
+  }
 
   get services(): Services {
     if (!this._services) {

@@ -36,6 +36,29 @@ npm run dev:remote-ai -w @talorys/agent   # instead of dev:agent
 | `npm run typecheck` | TypeScript across all workspaces |
 | `npm run lint` | Biome |
 
+### Desktop and Android packaging
+
+The Tauri shell is in `apps/web/src-tauri` and packages the same Vite web app. Install Rust and the Tauri CLI first:
+
+```bash
+cargo install tauri-cli --version "^2.0" --locked
+npm run tauri:dev
+npm run tauri:build
+```
+
+For Android, install Android Studio with its SDK, NDK, and a supported JDK, then initialize the generated Android project once and build it:
+
+```bash
+npm run android:init
+npm run android:build
+```
+
+Android builds use the configured Android SDK/NDK and signing settings; the generated project lives under `apps/web/src-tauri/gen/android`. The current shell is a packaging target. Native owner-password sign-in and API access still require a native-scoped session before the bundled app can connect to a Cloudflare deployment.
+
+### Offline data and sync
+
+The web app stores tasks, notes, projects, cached API responses and queued edits in browser IndexedDB. Tasks, notes and projects can be read and edited offline; other cached API data is read-only. Online edits are sent immediately, while edits created offline remain queued until connectivity returns and the owner selects **Sync now**. Concurrent server/local edits use last-write-wins based on update timestamps. Logging out clears the local database.
+
 ### Mock AI intents
 
 `remember …`, `add task …`, `add note …`, `complete task …`, `list tasks`,

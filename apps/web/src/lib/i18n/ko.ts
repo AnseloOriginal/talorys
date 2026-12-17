@@ -12,6 +12,12 @@ export const ko = {
   "common.somethingWentWrong": "문제가 발생했습니다.",
   "common.unreachable": "Talorys에 연결할 수 없습니다.",
   "common.connectionFailed": "Talorys에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도해 주세요.",
+  "sync.offline": "오프라인 · 다시 연결될 때까지 변경 사항이 이 기기에 저장됩니다",
+  "sync.pending": { other: "동기화 대기 중인 변경 사항 {count}개" },
+  "sync.current": "동기화됨",
+  "sync.notYet": "이 기기에 아직 동기화되지 않았습니다",
+  "sync.syncNow": "지금 동기화",
+  "sync.failed": "동기화에 실패했습니다. 다시 시도해 주세요.",
 
   "error.title": "문제가 발생했습니다",
   "error.body": "이 페이지를 표시할 수 없습니다. 데이터는 안전하며, 대개 새로고침하면 해결됩니다.",

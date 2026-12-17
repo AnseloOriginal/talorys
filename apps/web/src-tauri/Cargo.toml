@@ -1,0 +1,12 @@
+[package]
+name = "talorys"
+version = "0.4.0"
+description = "Talorys desktop and Android shell"
+authors = ["Talorys"]
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2" }
+
+[dependencies]
+tauri = { version = "2" }

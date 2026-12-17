@@ -11,6 +11,12 @@ export const pl = {
   "common.somethingWentWrong": "Coś poszło nie tak.",
   "common.unreachable": "Talorys jest nieosiągalny.",
   "common.connectionFailed": "Nie można połączyć się z Talorys. Sprawdź połączenie i spróbuj ponownie.",
+  "sync.offline": "Offline · zmiany pozostaną na tym urządzeniu do czasu ponownego połączenia",
+  "sync.pending": { one: "{count} zmiana oczekuje na synchronizację", few: "{count} zmiany oczekują na synchronizację", many: "{count} zmian oczekuje na synchronizację", other: "{count} zmiany oczekują na synchronizację" },
+  "sync.current": "Zsynchronizowano",
+  "sync.notYet": "Jeszcze nie zsynchronizowano na tym urządzeniu",
+  "sync.syncNow": "Synchronizuj teraz",
+  "sync.failed": "Synchronizacja nie powiodła się. Spróbuj ponownie.",
 
   "error.title": "Coś poszło nie tak",
   "error.body": "Nie udało się wyświetlić tej strony. Twoje dane są bezpieczne, a odświeżenie zwykle rozwiązuje problem.",

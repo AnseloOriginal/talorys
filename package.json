@@ -25,7 +25,11 @@
     "test:e2e": "playwright test",
     "test:pack": "npm run test:pack -w create-talorys",
     "test:smoke": "node tests/smoke/real-deploy.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "tauri:dev": "cargo tauri dev --config apps/web/src-tauri/tauri.conf.json",
+    "tauri:build": "cargo tauri build --config apps/web/src-tauri/tauri.conf.json",
+    "android:init": "cargo tauri android init --config apps/web/src-tauri/tauri.conf.json",
+    "android:build": "cargo tauri android build --config apps/web/src-tauri/tauri.conf.json"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",

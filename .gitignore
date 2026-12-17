@@ -9,6 +9,8 @@ coverage/
 test-results/
 playwright-report/
 packages/create-talorys/templates/
+/apps/web/src-tauri/target/
+/apps/web/src-tauri/gen/
 *.tgz
 .env
 .env.*

@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { useI18n } from "../lib/i18n";
+import { flushOutbox } from "../lib/api";
+import { localStoreAvailable, pendingMutations } from "../lib/local-store";
+import { useToast } from "../hooks/toast";
+
+export function OfflineSyncControl() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
+  const [pending, setPending] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      if (!localStoreAvailable()) return;
+      try {
+        const records = await pendingMutations();
+        if (active) setPending(records.length);
+      } catch (error) {
+        console.error("Could not read local sync status.", error);
+      }
+    };
+    const onNetworkChange = () => {
+      setOnline(navigator.onLine);
+      void refresh();
+    };
+    void refresh();
+    window.addEventListener("online", onNetworkChange);
+    window.addEventListener("offline", onNetworkChange);
+    window.addEventListener("talorys:sync", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("online", onNetworkChange);
+      window.removeEventListener("offline", onNetworkChange);
+      window.removeEventListener("talorys:sync", refresh);
+    };
+  }, []);
+
+  if (!online || pending === 0) return null;
+
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      await flushOutbox();
+      toast(t("sync.current"));
+    } catch (error) {
+      console.error("Offline changes could not be synced.", error);
+      toast(t("sync.failed"), "error");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      disabled={syncing}
+      onClick={() => void sync()}
+      className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg shadow-lg disabled:opacity-60 md:bottom-6"
+      aria-label={t("sync.syncNow")}
+    >
+      <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />
+      {t("sync.syncNow")}
+    </button>
+  );
+}
