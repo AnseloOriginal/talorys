@@ -24,15 +24,15 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y \\
-            build-essential \\
-            curl \\
-            file \\
-            libayatana-appindicator3-dev \\
-            libssl-dev \\
-            libwebkit2gtk-4.1-dev \\
-            librsvg2-dev \\
-            libxdo-dev \\
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libxdo-dev \
             patchelf
       - uses: dtolnay/rust-toolchain@stable
       - name: Install prebuilt Tauri CLI
@@ -44,11 +44,12 @@ jobs:
         run: npm ci
       - name: Generate and verify Tauri icons
         working-directory: apps/web/src-tauri
+        shell: bash
         run: |
           cargo tauri icon ../public/icon-512.png --output icons
-          Get-ChildItem icons
-          if (!(Test-Path icons/icon.ico)) { throw "Missing generated Windows icon: icons/icon.ico" }
-          if (!(Test-Path icons/32x32.png)) { throw "Missing generated PNG icon: icons/32x32.png" }
+          ls -la icons
+          test -f icons/icon.ico
+          test -f icons/32x32.png
       - name: Build desktop bundles
         run: npm run tauri:build
       - uses: actions/upload-artifact@v4
@@ -69,15 +70,15 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \\
-            build-essential \\
-            curl \\
-            file \\
-            libayatana-appindicator3-dev \\
-            libssl-dev \\
-            libwebkit2gtk-4.1-dev \\
-            librsvg2-dev \\
-            libxdo-dev \\
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            librsvg2-dev \
+            libxdo-dev \
             patchelf
       - uses: actions/setup-java@v4
         with:
