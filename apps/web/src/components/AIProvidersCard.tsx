@@ -24,6 +24,7 @@ const CAPABILITIES: { id: AICapability; label: string; description: string }[] =
   { id: "automations", label: "Scheduled automations", description: "AI-powered routines and scheduled assistant prompts." },
   { id: "memory_checks", label: "Memory checks", description: "Resolve possible conflicts or updates in saved memories." },
   { id: "event_classification", label: "Event classification", description: "Classify incoming external events." },
+  { id: "activity_categorization", label: "Activity categorization", description: "Match ActivityWatch records to your projects, milestones and tasks." },
 ];
 
 function CapabilityRoute({
