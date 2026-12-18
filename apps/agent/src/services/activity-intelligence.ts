@@ -19,11 +19,12 @@ interface ModelClassification {
 
 function parseJson(text: string): unknown {
   const clean = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
+  if (!clean) throw new Error("The AI provider returned an empty categorization response.");
   try { return JSON.parse(clean); } catch {
     const start = clean.indexOf("{");
     const end = clean.lastIndexOf("}");
     if (start >= 0 && end > start) return JSON.parse(clean.slice(start, end + 1));
-    throw new Error("The categorizer did not return valid JSON.");
+    throw new Error(`The AI provider returned no JSON object (response length: ${clean.length} characters).`);
   }
 }
 
@@ -147,6 +148,7 @@ export class ActivityIntelligenceService {
         messages: [{ role: "user", content: input }],
         maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 3500),
         temperature: 0.1,
+        responseFormat: "json_object",
       });
       this.usage.record(result.usage);
     } catch (error) {
