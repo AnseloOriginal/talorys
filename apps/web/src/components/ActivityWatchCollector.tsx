@@ -41,10 +41,13 @@ export function ActivityWatchCollector() {
         const cursor = await getMeta<Record<string, number>>(cursorKey) ?? {};
         const batch = await invoke<ActivityWatchBatch>("activitywatch_collect", { afterEventIds: cursor });
         if (disposed || !batch.available) return;
-        if (batch.events.length > 0) {
+        // The ingestion schema caps each request, and several ActivityWatch watchers may
+        // each return a batch. Upload bounded chunks and only advance cursors after all succeed.
+        for (let index = 0; index < batch.events.length; index += 100) {
+          const events = batch.events.slice(index, index + 100);
           await api("/productivity/activity/ingest", {
             method: "POST",
-            body: { events: batch.events },
+            body: { events },
           });
         }
         // Persist cursors only after cloud ingestion has succeeded (or when there was no new data).
