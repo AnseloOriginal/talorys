@@ -2,7 +2,7 @@
 //
 // Creates a new Talorys deployment with the locally built create-talorys CLI,
 // then exercises it over HTTPS: login, private API, task CRUD, and (optionally)
-// one streamed chat turn through Pages Function → service binding → Worker.
+// one streamed chat turn through the single Worker.
 //
 // Required: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 // Optional: TALORYS_SMOKE_AI=1 to also run one Workers AI chat turn (uses Neurons)
@@ -79,6 +79,5 @@ if (process.env.TALORYS_SMOKE_AI === "1") {
 console.log(`
 ✓ Smoke test passed for ${base}
 To remove the test deployment:
-  npx wrangler pages project delete ${manifest.pages_project_name}
   npx wrangler delete --name ${manifest.worker_name}
 `);
