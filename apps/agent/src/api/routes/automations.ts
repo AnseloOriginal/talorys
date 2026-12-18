@@ -25,7 +25,7 @@ automationRoutes.get("/automations", (c) => {
         name: "Categorize new computer activity",
         description: "Runs automatically after new ActivityWatch data is received, with a short debounce to combine event bursts.",
         cadence: "On new data · debounced",
-        enabled: true,
+        enabled: s.settings.get().activityWatch.enabled,
         removable: false,
       },
       {
@@ -33,7 +33,7 @@ automationRoutes.get("/automations", (c) => {
         name: "Reconcile unmatched activity",
         description: "Rechecks recent unmatched and low-confidence computer activity against current projects, milestones and tasks.",
         cadence: "Every hour",
-        enabled: true,
+        enabled: s.settings.get().activityWatch.enabled,
         removable: false,
       },
       {
