@@ -43,9 +43,14 @@ interface DailyPlannerPayload {
   reason: "scheduled";
 }
 
+interface WeeklyReportPayload {
+  reason: "scheduled";
+}
+
 const ACTIVITY_DEBOUNCE_KEY = "system.activity.debounce";
 const ACTIVITY_HOURLY_KEY = "system.activity.hourly";
 const DAILY_PLAN_KEY = "system.daily-planner";
+const WEEKLY_REPORT_KEY = "system.weekly-report";
 
 const api = createApi();
 
@@ -135,6 +140,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     }
     await this.ensureHourlyActivityCategorization();
     await this.ensureDailyPlannerSchedule();
+    await this.ensureWeeklyReportSchedule();
   }
 
   override async onRequest(request: Request): Promise<Response> {
