@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, TALORYS_VERSION } from "@talorys/shared";
 import { Download, ExternalLink, LogOut, Monitor, Moon, Sun, Upload } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
@@ -472,7 +472,11 @@ function PrivacyTab() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
-  const [confirm, setConfirm] = useState<"history" | "memories" | null>(null);
+  const [confirm, setConfirm] = useState<"history" | "memories" | "activity" | null>(null);
+  const { data: settings } = useSettings();
+  const saveSettings = useSaveSettings();
+  const activityStatus = useQuery({ queryKey: ["activitywatch-status"], queryFn: () => api<{ enabled: boolean; retention_days: number; total: number; pending: number; latest_event_at: string | null }>("/productivity/activity/status"), refetchInterval: 60_000 });
+  const clearActivity = useApiMutation(() => api<{ deleted: number }>("/productivity/activity", { method: "DELETE", body: { confirm: "DELETE" } }), { invalidate: [["activitywatch-status"], ["activity-unallocated"], ["productivity-report"]], success: "Activity history deleted", onSuccess: () => setConfirm(null) });
   const clear = useApiMutation(
     (what: "history" | "memories") => api(what === "history" ? "/conversations" : "/memories", { method: "DELETE", body: { confirm: "DELETE" } }),
     {
@@ -512,6 +516,25 @@ function PrivacyTab() {
 
   return (
     <>
+      <Section title="ActivityWatch computer activity">
+        <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
+          ActivityWatch runs locally on this computer. When enabled, the desktop app uploads application and window activity to your Talorys server for project/task matching and productivity reports. If AI categorization is configured, relevant activity details may also be sent to that selected AI provider. This is optional and starts disabled.
+        </div>
+        <Row label="Collect and upload computer activity" hint="Only enable this on a device and account where you are comfortable recording app and window activity. Disabling it stops new uploads on the next desktop poll.">
+          <Switch checked={settings?.activityWatch.enabled ?? false} onChange={(enabled) => saveSettings.mutate({ activityWatch: { enabled } })} label="Allow ActivityWatch collection and upload" />
+        </Row>
+        <Row label="Raw activity retention" hint="Older records are automatically deleted during ingestion and when this status is refreshed.">
+          <Select value={String(settings?.activityWatch.retentionDays ?? 30)} onChange={(e) => saveSettings.mutate({ activityWatch: { retentionDays: Number(e.target.value) as 7 | 30 | 90 } })}>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </Select>
+        </Row>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-fg-muted">
+          <span>{activityStatus.data ? activityStatus.data.total + " stored event(s) · " + activityStatus.data.pending + " awaiting classification" + (activityStatus.data.latest_event_at ? " · Latest " + new Date(activityStatus.data.latest_event_at).toLocaleString() : "") : "Activity history status unavailable"}</span>
+          <Button size="sm" variant="outline" className="text-danger" onClick={() => setConfirm("activity")}>Delete activity history</Button>
+        </div>
+      </Section>
       <Section title={t("settings.sectionYourData")}>
         <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
           {t("settings.yourDataExplain")}
@@ -542,12 +565,12 @@ function PrivacyTab() {
       </Section>
       <ConfirmDialog
         open={!!confirm}
-        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : t("settings.clearAllMemoriesTitle")}
-        message={t("settings.irreversibleBackupHint")}
-        confirmLabel={confirm === "history" ? t("settings.deleteAll") : t("settings.clearAll")}
+        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : confirm === "memories" ? t("settings.clearAllMemoriesTitle") : "Delete all computer activity?"}
+        message={confirm === "activity" ? "This permanently deletes all collected ActivityWatch events and their classifications. This cannot be undone." : t("settings.irreversibleBackupHint")}
+        confirmLabel={confirm === "history" ? t("settings.deleteAll") : confirm === "memories" ? t("settings.clearAll") : "Delete activity"}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => confirm && clear.mutate(confirm)}
-        loading={clear.isPending}
+        onConfirm={() => confirm === "activity" ? clearActivity.mutate(undefined) : confirm && clear.mutate(confirm)}
+        loading={clear.isPending || clearActivity.isPending}
       />
     </>
   );
