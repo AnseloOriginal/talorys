@@ -19,6 +19,24 @@ automationRoutes.get("/automations", (c) => {
   const s = c.env.agent.services;
   return c.json({
     automations: s.automations.list(),
+    system_automations: [
+      {
+        id: "system.activity-on-new-data",
+        name: "Categorize new computer activity",
+        description: "Runs automatically after new ActivityWatch data is received, with a short debounce to combine event bursts.",
+        cadence: "On new data · debounced",
+        enabled: true,
+        removable: false,
+      },
+      {
+        id: "system.activity-hourly",
+        name: "Reconcile unmatched activity",
+        description: "Rechecks recent unmatched and low-confidence computer activity against current projects, milestones and tasks.",
+        cadence: "Every hour",
+        enabled: true,
+        removable: false,
+      },
+    ],
     runs: s.automationsRepo.runs({ limit: 50 }),
     failed_runs: s.automationsRepo.runs({ limit: 20, status: "error" }),
     timezone: s.settings.get().timezone,
