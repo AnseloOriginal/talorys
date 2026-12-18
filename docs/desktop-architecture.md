@@ -45,7 +45,7 @@ The browser still uses its existing HttpOnly SameSite cookie path. The desktop t
 - Supported local edits and deletes enter the persistent outbox.
 - On reconnection and app startup, queued mutations are retried. The outbox removes only mutation IDs returned by the server; failures remain queued.
 - After successful queued sync, the client refreshes its server snapshot.
-- Chat and other server-backed features still require connectivity. The desktop native chat transport currently buffers the SSE response before the existing event parser consumes it, so tokens are not displayed incrementally while the server is responding.
+- Chat and other server-backed features still require connectivity. Desktop chat streams response chunks from Rust to the WebView through a Tauri channel, and the existing SSE parser renders events as they arrive.
 
 ## Synchronization behaviour
 
@@ -78,7 +78,7 @@ The Worker applies mutations in deterministic client-timestamp order with idempo
 
 ## Known limitations
 
-- The native chat request waits for the full SSE response before parsing it; it is functional but does not render each generated chunk live.
+- Cancelling a chat turn stops delivering further events to the UI, but does not currently abort the native HTTP request itself.
 - Cancelling a chat turn stops delivering further events to the UI, but does not currently abort the native HTTP request itself.
 - Desktop session tokens are held in IndexedDB, not Windows Credential Manager.
 - Offline data cannot discover server-side revocation until reconnecting.
