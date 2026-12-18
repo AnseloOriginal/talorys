@@ -566,7 +566,7 @@ function PrivacyTab() {
       </Section>
       <ConfirmDialog
         open={!!confirm}
-        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : confirm === "memories" ? t("settings.clearAllMemoriesTitle") : "Delete all computer activity?"}
+        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : confirm === "memories" ? t("settings.clearAllMemoriesTitle") : "Delete all Talorys activity history?"}
         message={confirm === "activity" ? "This permanently deletes ActivityWatch events and classifications stored by Talorys. It does not delete ActivityWatch’s own local database. This cannot be undone." : t("settings.irreversibleBackupHint")}
         confirmLabel={confirm === "history" ? t("settings.deleteAll") : confirm === "memories" ? t("settings.clearAll") : "Delete Talorys activity"}
         onCancel={() => setConfirm(null)}
