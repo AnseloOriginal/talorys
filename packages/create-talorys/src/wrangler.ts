@@ -16,11 +16,6 @@ export interface WhoAmI {
   accounts: CloudflareAccount[];
 }
 
-export interface PagesProject {
-  name: string;
-  domains: string[];
-}
-
 /** Locates the Wrangler CLI shipped as a dependency of create-talorys. */
 export function resolveWranglerBin(): string {
   if (process.env.TALORYS_WRANGLER_BIN) return process.env.TALORYS_WRANGLER_BIN;
@@ -140,36 +135,6 @@ export class Wrangler {
     const r = await this.runOk("Deploying the agent Worker", ["deploy", "--config", configPath]);
     const versionId = r.stdout.match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1] ?? null;
     return { versionId };
-  }
-
-  async listPagesProjects(): Promise<PagesProject[]> {
-    const r = await this.runOk("Listing Pages projects", ["pages", "project", "list", "--json"], { timeoutMs: 120_000 });
-    const rows = parseJsonOutput<Record<string, string>[]>(r.stdout);
-    return rows.map((row) => ({
-      name: row["Project Name"] ?? "",
-      domains: (row["Project Domains"] ?? "")
-        .split(",")
-        .map((d) => d.trim())
-        .filter(Boolean),
-    }));
-  }
-
-  async createPagesProject(name: string, cwd: string, compatibilityDate: string): Promise<void> {
-    await this.runOk(
-      "Creating the Pages project",
-      ["pages", "project", "create", name, "--production-branch", "main", "--compatibility-date", compatibilityDate],
-      { cwd },
-    );
-  }
-
-  async deployPages(cwd: string, projectName: string, outputDir: string): Promise<{ deploymentUrl: string | null }> {
-    const r = await this.runOk(
-      "Deploying Cloudflare Pages",
-      ["pages", "deploy", outputDir, "--project-name", projectName, "--branch", "main", "--commit-dirty=true", "--commit-message", "Talorys deploy"],
-      { cwd, timeoutMs: 10 * 60_000 },
-    );
-    const deploymentUrl = r.stdout.match(/https:\/\/[a-z0-9.-]+\.pages\.dev/i)?.[0] ?? null;
-    return { deploymentUrl };
   }
 
   /** Non-inference check that a Workers AI model exists in the catalog. */
