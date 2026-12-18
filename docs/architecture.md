@@ -269,6 +269,6 @@ migration 12 adds remote MCP server and tool tables; migration 13 adds the Event
 ## Free-tier choices
 
 No KV/D1/R2/Vectorize/Workflows. One Durable Object holds everything. Static
-assets are served without invoking Functions (Pages routes only `/api/*` to the
-function). Reminders and digests are deterministic. Chat context is bounded and
+assets are served by the Worker assets binding; `/api/*` requests run through
+the Worker first. Reminders and digests are deterministic. Chat context is bounded and
 summarized only after enough history overflows.
