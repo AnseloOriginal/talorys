@@ -105,6 +105,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
           scheduler: eventScheduler,
           aiProvider: () => this.resolveAIProvider("event_classification"),
           activityProvider: () => this.resolveAIProvider("activity_categorization"),
+          dailyPlanningProvider: () => this.resolveAIProvider("daily_planning"),
           onNotificationsChanged: () => this.refreshUnread(),
         },
       );
