@@ -29,10 +29,11 @@ async fn desktop_api_request(
         return Err("Only Talorys API paths are allowed".into());
     }
 
-    let method = Method::from_bytes(method.as_bytes()).map_err(|_| "Invalid HTTP method".to_string())?;
-    if !matches!(method, Method::GET | Method::POST | Method::PATCH | Method::PUT | Method::DELETE) {
+    let method = method.to_ascii_uppercase();
+    if !matches!(method.as_str(), "GET" | "POST" | "PATCH" | "PUT" | "DELETE") {
         return Err("Unsupported HTTP method".into());
     }
+    let method = Method::from_bytes(method.as_bytes()).map_err(|_| "Invalid HTTP method".to_string())?;
 
     let url = base.join(path.trim_start_matches('/')).map_err(|_| "Invalid API path".to_string())?;
     if url.origin() != base.origin() {
