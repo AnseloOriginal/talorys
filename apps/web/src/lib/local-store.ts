@@ -1,7 +1,7 @@
-import type { Note, Project, SyncMutation, Task } from "@talorys/shared";
+import type { Milestone, Note, Project, SyncMutation, Task } from "@talorys/shared";
 
-type Entity = "task" | "note" | "project";
-type EntityValue = Task | Note | Project;
+type Entity = "task" | "note" | "project" | "milestone";
+type EntityValue = Task | Note | Project | Milestone;
 
 interface EntityRecord {
   key: string;
@@ -210,11 +210,13 @@ export async function queueEntityMutation(
   if (action === "delete") {
     if (entity === "task") mutation = { ...base, entity, action: "delete" };
     else if (entity === "note") mutation = { ...base, entity, action: "delete" };
+    else if (entity === "milestone") mutation = { ...base, entity, action: "delete" };
     else mutation = { ...base, entity: "project", action: "delete" };
   } else {
     if (!value) throw new Error("An updated entity is required for local sync.");
     if (entity === "task") mutation = { ...base, entity, action, payload: taskPayload(value as Task) };
     else if (entity === "note") mutation = { ...base, entity, action, payload: notePayload(value as Note) };
+    else if (entity === "milestone") mutation = { ...base, entity, action, payload: milestonePayload(value as Milestone) };
     else mutation = { ...base, entity: "project", action, payload: projectPayload(value as Project) };
   }
   const transaction = db.transaction([STORE_ENTITIES, STORE_OUTBOX, STORE_DELETED], "readwrite");
@@ -239,6 +241,9 @@ function taskPayload(value: Task): Extract<SyncMutation, { entity: "task"; actio
     priority: value.priority,
     due_at: value.due_at,
     project_id: value.project_id,
+    milestone_id: value.milestone_id ?? null,
+    parent_task_id: value.parent_task_id ?? null,
+    estimated_minutes: value.estimated_minutes ?? null,
     completed_at: value.completed_at,
   };
 }
@@ -251,13 +256,24 @@ function projectPayload(value: Project): Extract<SyncMutation, { entity: "projec
   return { name: value.name, description: value.description, status: value.status };
 }
 
+function milestonePayload(value: Milestone): Extract<SyncMutation, { entity: "milestone"; action: "upsert" }>["payload"] {
+  return { project_id: value.project_id, name: value.name, description: value.description, status: value.status, due_at: value.due_at };
+}
+
 export async function pendingMutations(): Promise<OutboxRecord[]> {
   const db = await openDatabase();
   const transaction = db.transaction(STORE_OUTBOX, "readonly");
   const rows = await requestResult(transaction.objectStore(STORE_OUTBOX).getAll() as IDBRequest<OutboxRecord[]>);
   return rows.sort((a, b) => {
-    const rank = (mutation: SyncMutation) =>
-      mutation.entity === "project" ? (mutation.action === "delete" ? 2 : 0) : 1;
+    const rank = (mutation: SyncMutation) => {
+      if (mutation.entity === "project") return mutation.action === "delete" ? 9 : 0;
+      if (mutation.entity === "milestone") return mutation.action === "delete" ? 8 : 1;
+      if (mutation.entity === "task") {
+        if (mutation.action === "delete") return 7;
+        return mutation.payload.parent_task_id ? 3 : 2;
+      }
+      return 4;
+    };
     return rank(a.mutation) - rank(b.mutation) || a.created_at.localeCompare(b.created_at);
   });
 }
