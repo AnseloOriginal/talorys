@@ -133,8 +133,8 @@ export class Wrangler {
 
   async deployWorker(configPath: string): Promise<{ versionId: string | null; deploymentUrl: string | null }> {
     const r = await this.runOk("Deploying the single Worker", ["deploy", "--config", configPath]);
-    const versionId = r.stdout.match(/Current Version ID:\\s*([0-9a-f-]{36})/i)?.[1] ?? null;
-    const deploymentUrl = (r.stdout + "\\n" + r.stderr).match(/https:\\/\\/[a-z0-9.-]+\\.workers\\.dev/i)?.[0] ?? null;
+    const versionId = r.stdout.match(/Current Version ID:\s*([0-9a-f-]{36})/i)?.[1] ?? null;
+    const deploymentUrl = (r.stdout + "\\n" + r.stderr).match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] ?? null;
     return { versionId, deploymentUrl };
   }
 
