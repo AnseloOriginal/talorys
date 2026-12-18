@@ -11,6 +11,8 @@ export interface GenerateRequest {
   messages: ModelMessage[];
   maxOutputTokens: number;
   temperature?: number;
+  /** Request provider-enforced JSON output when supported. */
+  responseFormat?: "json_object";
   signal?: AbortSignal;
 }
 
