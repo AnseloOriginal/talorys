@@ -230,6 +230,7 @@ export class ActivityRepository {
     const activeByApp = new Map<string, number>();
     const activeByProject = new Map<string, { seconds: number; taskIds: Set<string> }>();
     const actualByTask = new Map<string, number>();
+    const activeByMilestone = new Map<string, { seconds: number; taskIds: Set<string> }>();
     let totalActive = 0;
     let matched = 0;
     let unallocated = 0;
@@ -256,6 +257,12 @@ export class ActivityRepository {
           row.taskIds.add(event.task_id);
           actualByTask.set(event.task_id, (actualByTask.get(event.task_id) ?? 0) + activeSeconds);
         }
+        if (event.milestone_id) {
+          const milestone = activeByMilestone.get(event.milestone_id) ?? { seconds: 0, taskIds: new Set<string>() };
+          milestone.seconds += activeSeconds;
+          if (event.task_id) milestone.taskIds.add(event.task_id);
+          activeByMilestone.set(event.milestone_id, milestone);
+        }
         activeByProject.set(event.project_id, row);
       } else if (event.classification_status !== "ignored") {
         unallocated += activeSeconds;
@@ -272,6 +279,31 @@ export class ActivityRepository {
       tasks: data.taskIds.size,
     })).sort((a, b) => b.seconds - a.seconds);
 
+    const milestoneDetails = new Map(this.db.all<{ id: string; name: string; project_name: string }>(
+      `SELECT m.id, m.name, p.name AS project_name FROM tal_milestones m JOIN tal_projects p ON p.id = m.project_id`,
+    ).map((row) => [row.id, row]));
+    const taskDetails = new Map(tasks.map((task) => [task.id, task]));
+    const byMilestone = [...activeByMilestone.entries()].flatMap(([milestoneId, data]) => {
+      const detail = milestoneDetails.get(milestoneId);
+      if (!detail) return [];
+      return [{
+        milestone_id: milestoneId,
+        milestone_name: detail.name,
+        project_name: detail.project_name,
+        seconds: Math.round(data.seconds),
+        tasks: data.taskIds.size,
+      }];
+    }).sort((a, b) => b.seconds - a.seconds);
+    const byTask = [...actualByTask.entries()].flatMap(([taskId, seconds]) => {
+      const task = taskDetails.get(taskId);
+      if (!task) return [];
+      return [{
+        task_id: taskId,
+        task_title: task.title,
+        project_name: task.project_id ? projectNames.get(task.project_id) ?? "Unlinked project" : "Standalone",
+        seconds: Math.round(seconds),
+      }];
+    }).sort((a, b) => b.seconds - a.seconds);
     const estimateAccuracy = tasks.flatMap((task) => {
       const actualSeconds = actualByTask.get(task.id);
       if (!task.estimated_minutes || actualSeconds === undefined) return [];
@@ -282,6 +314,12 @@ export class ActivityRepository {
         actual_minutes: Math.round(actualSeconds / 60),
       }];
     });
+    const tasksCompleted = tasks.filter((task) =>
+      task.status === "done" && !!task.completed_at && task.completed_at >= from && task.completed_at < to,
+    ).length;
+    const overdueOpenTasks = tasks.filter((task) =>
+      task.status !== "done" && !!task.due_at && task.due_at < to,
+    ).length;
 
     return {
       from,
@@ -291,8 +329,12 @@ export class ActivityRepository {
       unallocated_seconds: Math.round(unallocated),
       idle_seconds: Math.round(idleSeconds),
       by_project: byProject,
+      by_milestone: byMilestone,
+      by_task: byTask,
       by_application: [...activeByApp.entries()].map(([application, seconds]) => ({ application, seconds: Math.round(seconds) }))
         .sort((a, b) => b.seconds - a.seconds),
+      tasks_completed: tasksCompleted,
+      overdue_open_tasks: overdueOpenTasks,
       estimate_accuracy: estimateAccuracy,
       pending_events: this.countPending(),
     };
