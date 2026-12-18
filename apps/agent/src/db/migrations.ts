@@ -542,7 +542,7 @@ export const MIGRATIONS: Migration[] = [
       )`,
       `CREATE INDEX IF NOT EXISTS tal_sync_mutations_created ON tal_sync_mutations(created_at)`,
       `CREATE TABLE IF NOT EXISTS tal_sync_tombstones (
-        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project')),
         entity_id TEXT NOT NULL,
         deleted_at TEXT NOT NULL,
         PRIMARY KEY (entity, entity_id)
@@ -569,6 +569,28 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE tal_tasks ADD COLUMN estimated_minutes INTEGER`,
       `CREATE INDEX IF NOT EXISTS tal_tasks_milestone ON tal_tasks(milestone_id, status, due_at)`,
       `CREATE INDEX IF NOT EXISTS tal_tasks_parent ON tal_tasks(parent_task_id)`,
+      // Expand the offline sync entity allow-list without changing an already-applied migration.
+      `DROP INDEX IF EXISTS tal_sync_mutations_created`,
+      `ALTER TABLE tal_sync_mutations RENAME TO tal_sync_mutations_legacy`,
+      `CREATE TABLE tal_sync_mutations (
+        mutation_id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
+        entity_id TEXT NOT NULL,
+        applied INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `INSERT INTO tal_sync_mutations SELECT * FROM tal_sync_mutations_legacy`,
+      `DROP TABLE tal_sync_mutations_legacy`,
+      `CREATE INDEX tal_sync_mutations_created ON tal_sync_mutations(created_at)`,
+      `ALTER TABLE tal_sync_tombstones RENAME TO tal_sync_tombstones_legacy`,
+      `CREATE TABLE tal_sync_tombstones (
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
+        entity_id TEXT NOT NULL,
+        deleted_at TEXT NOT NULL,
+        PRIMARY KEY (entity, entity_id)
+      )`,
+      `INSERT INTO tal_sync_tombstones SELECT * FROM tal_sync_tombstones_legacy`,
+      `DROP TABLE tal_sync_tombstones_legacy`,
     ],
   },
 ];
