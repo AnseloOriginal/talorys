@@ -6,7 +6,8 @@ describe("ActivityWatch ingestion and classification", () => {
     await inAgent((agent) => {
       const s = agent.services;
       const project = s.projects.create({ name: `Activity project ${crypto.randomUUID()}` });
-      const task = s.tasks.create({ title: "Implement feature", project_id: project.id });
+      const milestone = s.milestones.create(project.id, { name: "Activity milestone" });
+      const task = s.tasks.create({ title: "Implement feature", project_id: project.id, milestone_id: milestone.id, estimated_minutes: 60 });
       const now = new Date();
       const from = new Date(now.getTime() - 60_000).toISOString();
       const to = new Date(now.getTime() + 60_000).toISOString();
@@ -40,7 +41,7 @@ describe("ActivityWatch ingestion and classification", () => {
         expect(s.activityRecords.applyClassification({
           id: active.id,
           project_id: project.id,
-          milestone_id: null,
+          milestone_id: milestone.id,
           task_id: task.id,
           confidence: 0.96,
           rationale: "The active editor title and task details are a strong match.",
@@ -64,10 +65,13 @@ describe("ActivityWatch ingestion and classification", () => {
         expect(report.matched_seconds).toBe(3600);
         expect(report.idle_seconds).toBe(300);
         expect(report.by_project).toMatchObject([{ project_id: project.id, project_name: project.name, seconds: 3600, tasks: 1 }]);
-        expect(report.estimate_accuracy).toEqual([]);
+        expect(report.by_milestone).toMatchObject([{ milestone_id: milestone.id, milestone_name: milestone.name, project_name: project.name, seconds: 3600, tasks: 1 }]);
+        expect(report.by_task).toMatchObject([{ task_id: task.id, task_title: task.title, project_name: project.name, seconds: 3600 }]);
+        expect(report.estimate_accuracy).toMatchObject([{ task_id: task.id, estimated_minutes: 60, actual_minutes: 60 }]);
       } finally {
         s.db.run("DELETE FROM tal_activity_events WHERE bucket_id IN (?, ?)", windowEvent.bucket_id, idleEvent.bucket_id);
         s.tasks.delete(task.id);
+        s.milestones.delete(milestone.id);
         s.projects.delete(project.id);
       }
     });
