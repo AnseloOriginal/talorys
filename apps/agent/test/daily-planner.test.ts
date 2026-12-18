@@ -13,7 +13,7 @@ describe("daily planning", () => {
       try {
         const days = Object.fromEntries(
           Object.entries(DEFAULT_WORK_SCHEDULE.days).map(([day]) => [day, { enabled: false, windows: [] }]),
-        ) as typeof DEFAULT_WORK_SCHEDULE.days;
+        ) as unknown as typeof DEFAULT_WORK_SCHEDULE.days;
         days.mon = { enabled: true, windows: [{ start: "09:00", end: "12:00" }] };
         s.settings.update({
           timezone: "UTC",
