@@ -159,7 +159,7 @@ device limit. Existing production keys should not be rotated for this test.
 - Failures mark the manifest `failed` with completed steps; re-running resumes.
 - The installer never runs delete commands.
 - A non-empty directory without a manifest is refused, so nothing unrelated is overwritten.
-- New resource names are checked against existing Workers and Pages projects.
+- New resource names are checked against existing Workers.
 
 ## Updates
 
