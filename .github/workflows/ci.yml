@@ -42,6 +42,8 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
+      - name: Install Tauri CLI
+        run: cargo install tauri-cli --version '^2' --locked
       - name: Build bundled Tauri desktop application
         run: npm run tauri:build
       - name: Upload Windows desktop bundle
