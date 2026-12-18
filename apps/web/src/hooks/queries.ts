@@ -31,7 +31,7 @@ import type {
   WebSearchStatus,
 } from "@talorys/shared";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
+import { api, NetworkError } from "../lib/api";
 import { errorMessage, useToast } from "./toast";
 import { useI18n } from "../lib/i18n";
 import { getMeta, localStoreAvailable } from "../lib/local-store";
@@ -43,7 +43,13 @@ async function ensureLocalSnapshot(): Promise<void> {
   snapshotLoading ??= api("/sync/snapshot").finally(() => {
     snapshotLoading = undefined;
   });
-  await snapshotLoading;
+  try {
+    await snapshotLoading;
+  } catch (error) {
+    // A missing snapshot must not block reading locally created tasks while offline.
+    // The next online query retries the bootstrap because the snapshot flag remains unset.
+    if (!(error instanceof NetworkError)) throw error;
+  }
 }
 
 export const keys = {
