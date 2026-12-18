@@ -291,11 +291,13 @@ export const taskListQuerySchema = z.object({
   status: z.enum([...TASK_STATUSES, "open", "all"]).optional().default("all"),
   view: z.enum(["today", "upcoming", "overdue", "completed", "all"]).optional().default("all"),
   project_id: id.optional(),
+  milestone_id: id.optional(),
+  parent_task_id: id.nullable().optional(),
   q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional().default(200),
 });
 
-export const taskCategoryQuerySchema = taskListQuerySchema.pick({ project_id: true, limit: true }).extend({
+export const taskCategoryQuerySchema = taskListQuerySchema.pick({ project_id: true, milestone_id: true, limit: true }).extend({
   category: z.enum(TASK_CATEGORIES).default("open"),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
