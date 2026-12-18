@@ -123,32 +123,59 @@ async function request<T>(path: string, init: { method?: string; body?: unknown;
 }
 
 let flushing = false;
+let flushRequested = false;
 
 function signalSyncChange(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("talorys:sync"));
 }
 
 export async function flushOutbox(): Promise<void> {
-  if (!localStoreAvailable() || isOffline() || flushing) return;
+  if (!localStoreAvailable() || isOffline()) return;
+  if (flushing) {
+    flushRequested = true;
+    return;
+  }
+
   flushing = true;
+  let completed = false;
   try {
-    const records = await pendingMutations();
-    for (const record of records) {
-      const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
-        method: "POST",
-        body: { mutations: [record.mutation] },
-      });
-      await acknowledgeMutations(response.results.map((result) => result.mutation_id));
-    }
-    // Refresh after mutations, and also retry the first snapshot when an earlier
-    // bootstrap attempt failed while the app was online.
-    if (records.length || !(await getMeta<boolean>("snapshot-loaded"))) {
-      const snapshot = await request("/sync/snapshot");
-      await cacheApiResponse("/sync/snapshot", snapshot);
-      signalSyncChange();
+    for (;;) {
+      flushRequested = false;
+      const records = await pendingMutations();
+      for (const record of records) {
+        const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
+          method: "POST",
+          body: { mutations: [record.mutation] },
+        });
+        const acknowledged = response.results?.some((result) => result.mutation_id === record.mutation_id);
+        if (!acknowledged) {
+          throw new ApiError(502, "INTERNAL_ERROR", "The server did not confirm a queued change. It remains saved locally.");
+        }
+        await acknowledgeMutations([record.mutation_id]);
+      }
+
+      // Refresh after mutations, and also retry the first snapshot when an earlier
+      // bootstrap attempt failed while the app was online.
+      if (records.length || !(await getMeta<boolean>("snapshot-loaded"))) {
+        const snapshot = await request("/sync/snapshot");
+        await cacheApiResponse("/sync/snapshot", snapshot);
+        signalSyncChange();
+      }
+
+      // A save can be queued while this flush is sending an earlier mutation. Loop
+      // until both the outbox and any concurrent flush request have been drained.
+      const remaining = await pendingMutations();
+      if (flushRequested || remaining.length > 0) continue;
+      completed = true;
+      break;
     }
   } finally {
     flushing = false;
+    const runAgain = completed && flushRequested;
+    flushRequested = false;
+    if (runAgain && !isOffline()) {
+      void flushOutbox().catch((error: unknown) => console.error("Could not finish syncing newly queued changes.", error));
+    }
   }
 }
 
