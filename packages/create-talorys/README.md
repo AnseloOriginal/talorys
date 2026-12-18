@@ -8,9 +8,9 @@ npx create-talorys@latest
 ```
 
 The installer signs you in to Cloudflare (browser OAuth), asks for an agent name
-and an owner password, then deploys a private Worker with a SQLite Durable
-Object, configures secrets, deploys the Cloudflare Pages frontend with a service
-binding, verifies the live deployment and prints your `pages.dev` URL.
+and an owner password, then deploys one Worker that serves both the frontend and API, with a SQLite
+Durable Object. It configures secrets, verifies the live deployment and prints
+your `workers.dev` URL. No Cloudflare Pages project is created.
 
 It ships its own Wrangler and prebuilt artifacts, so no build tools are needed.
 
