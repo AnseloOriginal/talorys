@@ -1,6 +1,6 @@
 import { Agent } from "agents";
 import { webSearchTools } from "../tools/web";
-import type { Automation } from "@talorys/shared";
+import type { AICapability, Automation } from "@talorys/shared";
 import type { Env } from "../env";
 import { migrate } from "../db/migrations";
 import { createServices, type Services } from "../services/container";
@@ -9,6 +9,8 @@ import { AgentRunner } from "./runner";
 import { createApi } from "../api/app";
 import { CloudflareWorkersAIProvider } from "../ai/workers-ai";
 import { MockAIProvider } from "../ai/mock";
+import { OpenAICompatibleProvider } from "../ai/openai-compatible";
+import { ResilientAIProvider } from "../ai/router";
 import type { AIProvider } from "../ai/provider";
 import { localDayBounds, formatLocal } from "../services/time";
 import { semanticExtensions } from "../semantic";
@@ -94,7 +96,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
         (work) => this.ctx.waitUntil(work),
         {
           scheduler: eventScheduler,
-          aiProvider: () => this.aiProvider(),
+          aiProvider: () => this.resolveAIProvider("event_classification"),
           onNotificationsChanged: () => this.refreshUnread(),
         },
       );
@@ -140,17 +142,61 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     return new CloudflareWorkersAIProvider(this.env.AI, settings.model);
   }
 
-  /** Clef for the memory-history AI check: only with real Workers AI (not mock AI or demo mode). */
+  /** Resolves a capability-specific provider route and its ordered fallback chain. */
+  async resolveAIProvider(capability: AICapability): Promise<AIProvider | null> {
+    const settings = this.services.settings.get();
+    if (settings.demoMode) return new MockAIProvider();
+    if (this.env.TALORYS_ENV === "development" && this.env.TALORYS_MOCK_AI === "1") return new MockAIProvider();
+
+    const route = settings.aiRouting[capability];
+    const resolve = async (providerId: "workers-ai" | "groq" | "gemini", model: string): Promise<AIProvider | null> => {
+      if (providerId === "workers-ai") {
+        return this.env.AI ? new CloudflareWorkersAIProvider(this.env.AI, model) : null;
+      }
+      const apiKey = await this.services.aiCredentials.get(providerId);
+      if (!apiKey) return null;
+      const baseUrl = providerId === "groq"
+        ? "https://api.groq.com/openai/v1"
+        : "https://generativelanguage.googleapis.com/v1beta/openai";
+      return new OpenAICompatibleProvider(providerId, model, apiKey, baseUrl);
+    };
+
+    const primary = await resolve(route.provider, route.model);
+    if (!primary) {
+      if (route.provider !== "workers-ai") {
+        throw new AppError("NOT_CONFIGURED", `${route.provider === "groq" ? "Groq" : "Gemini"} API key is not configured. Add it in Settings → AI.`);
+      }
+      return null;
+    }
+
+    const providers: AIProvider[] = [primary];
+    for (const fallback of route.fallback) {
+      const provider = await resolve(fallback.provider, fallback.model);
+      if (provider) providers.push(provider);
+      else this.services.activity.record("ai.fallback_unavailable", `Skipped unconfigured ${fallback.provider} fallback for ${capability}`);
+    }
+    return providers.length === 1
+      ? primary
+      : new ResilientAIProvider(
+          providers,
+          route.retries,
+          route.retryDelayMs,
+          (from, to, reason) => this.services.activity.record("ai.provider_fallback", `${capability}: ${from} failed; switched to ${to}. ${reason.slice(0, 220)}`),
+        );
+  }
+
+  /** Clef's low-cost memory check currently remains Workers AI-only. */
   clefRun(): ClefRun | null {
-    if (!this.env.AI || !(this.aiProvider() instanceof CloudflareWorkersAIProvider)) return null;
+    const settings = this.services.settings.get();
+    if (!this.env.AI || settings.demoMode || settings.aiRouting.memory_checks.provider !== "workers-ai") return null;
     const ai = this.env.AI;
     return (request, signal) => ai.run(CLEF_MODEL, { ...request }, { signal });
   }
 
-  runner(): AgentRunner {
+  async runner(capability: AICapability = "chat"): Promise<AgentRunner> {
     return new AgentRunner(
       this.services,
-      this.aiProvider(),
+      await this.resolveAIProvider(capability),
       semanticExtensions(this.services, this.env, (work) => this.ctx.waitUntil(work)),
       [...webSearchTools(this.services.webSearch), ...this.services.mcp.chatTools()],
     );
@@ -233,7 +279,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
         if (!s.usage.canRunScheduledAi(settings.limits)) return skipForBudget(s, a);
         let text: string;
         try {
-          text = await this.runner().runScheduledPrompt(a.message);
+          text = await (await this.runner("automations")).runScheduledPrompt(a.message);
         } catch (error) {
           // The budget ran out while this run waited (another run or chat took the last request).
           if (error instanceof AppError && error.code === "AI_LIMIT_REACHED") return skipForBudget(s, a);
