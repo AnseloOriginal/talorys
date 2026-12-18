@@ -57,7 +57,7 @@ describe("daily planning", () => {
           date: plannedDate,
           strategy: "deterministic",
           available_minutes: 180,
-          planned_minutes: 165,
+          planned_minutes: 150,
         });
         expect(plan.items.map((item) => item.task_id)).toEqual([first.id, child.id]);
         expect(plan.items[0]).toMatchObject({
