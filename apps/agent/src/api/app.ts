@@ -17,6 +17,7 @@ import { mcpRoutes } from "../mcp/routes";
 import { eventIngestRoutes, eventRoutes } from "./routes/events";
 import { syncRoutes } from "./routes/sync";
 import { productivityRoutes } from "./routes/productivity";
+import { availabilityRoutes } from "./routes/availability";
 
 export interface AppEnv {
   Bindings: { agent: TalorysAgent; env: Env };
@@ -56,6 +57,7 @@ export function createApi() {
   app.route("/", dataRoutes);
   app.route("/", syncRoutes);
   app.route("/", productivityRoutes);
+  app.route("/", availabilityRoutes);
   app.route("/", automationRoutes);
   app.route("/", pushRoutes);
   app.route("/", remoteRoutes);
