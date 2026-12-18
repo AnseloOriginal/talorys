@@ -138,6 +138,8 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     } catch (error) {
       console.error("Event dispatcher reconciliation failed", error);
     }
+    const retentionDays = services.settings.get().activityWatch.retentionDays;
+    services.activityRecords.pruneBefore(new Date(Date.now() - retentionDays * 86_400_000).toISOString());
     await this.ensureHourlyActivityCategorization();
     await this.ensureDailyPlannerSchedule();
     await this.ensureWeeklyReportSchedule();
