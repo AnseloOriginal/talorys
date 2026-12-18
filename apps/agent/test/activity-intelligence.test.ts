@@ -61,13 +61,15 @@ describe("ActivityWatch ingestion and classification", () => {
           model: "idle-filter",
         })).toBe(true);
         const report = s.activityRecords.report(from, to, [task]);
-        expect(report.total_active_seconds).toBe(3600);
-        expect(report.matched_seconds).toBe(3600);
+        // The 300-second AFK event overlaps the one-hour window event and is not active time.
+        expect(report.total_active_seconds).toBe(3300);
+        expect(report.total_active_seconds + report.idle_seconds).toBe(3600);
+        expect(report.matched_seconds).toBe(3300);
         expect(report.idle_seconds).toBe(300);
-        expect(report.by_project).toMatchObject([{ project_id: project.id, project_name: project.name, seconds: 3600, tasks: 1 }]);
-        expect(report.by_milestone).toMatchObject([{ milestone_id: milestone.id, milestone_name: milestone.name, project_name: project.name, seconds: 3600, tasks: 1 }]);
-        expect(report.by_task).toMatchObject([{ task_id: task.id, task_title: task.title, project_name: project.name, seconds: 3600 }]);
-        expect(report.estimate_accuracy).toMatchObject([{ task_id: task.id, estimated_minutes: 60, actual_minutes: 60 }]);
+        expect(report.by_project).toMatchObject([{ project_id: project.id, project_name: project.name, seconds: 3300, tasks: 1 }]);
+        expect(report.by_milestone).toMatchObject([{ milestone_id: milestone.id, milestone_name: milestone.name, project_name: project.name, seconds: 3300, tasks: 1 }]);
+        expect(report.by_task).toMatchObject([{ task_id: task.id, task_title: task.title, project_name: project.name, seconds: 3300 }]);
+        expect(report.estimate_accuracy).toMatchObject([{ task_id: task.id, estimated_minutes: 60, actual_minutes: 55 }]);
       } finally {
         s.db.run("DELETE FROM tal_activity_events WHERE bucket_id IN (?, ?)", windowEvent.bucket_id, idleEvent.bucket_id);
         s.tasks.delete(task.id);
