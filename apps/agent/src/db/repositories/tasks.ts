@@ -1,6 +1,6 @@
 import type { ProjectDetail, Task, TaskCategory, TaskCategoryPage, TaskPriority, TaskStatus } from "@talorys/shared";
 import { type Database, likePattern, newId, now } from "../database";
-import { NotFoundError } from "../../api/errors";
+import { NotFoundError, ValidationError } from "../../api/errors";
 
 export interface TaskInput {
   title: string;
@@ -9,6 +9,9 @@ export interface TaskInput {
   priority?: TaskPriority;
   due_at?: string | null;
   project_id?: string | null;
+  milestone_id?: string | null;
+  parent_task_id?: string | null;
+  estimated_minutes?: number | null;
 }
 
 export interface TaskQuery {
@@ -150,6 +153,17 @@ export class TaskRepository {
   create(input: TaskInput): Task {
     const ts = now();
     const status = input.status ?? "todo";
+    const parent = input.parent_task_id ? this.require(input.parent_task_id) : null;
+    const milestone = input.milestone_id
+      ? this.db.one<{ id: string; project_id: string }>(`SELECT id, project_id FROM tal_milestones WHERE id = ?`, input.milestone_id)
+      : null;
+    if (input.milestone_id && !milestone) throw new NotFoundError("Milestone not found");
+    const projectId = input.project_id === undefined ? (parent?.project_id ?? milestone?.project_id ?? null) : input.project_id;
+    const milestoneId = input.milestone_id === undefined ? (parent?.milestone_id ?? null) : input.milestone_id;
+    if (milestone && milestone.project_id !== projectId) throw new ValidationError("A task's milestone must belong to the same project.");
+    if (parent && (parent.project_id !== projectId || (parent.milestone_id ?? null) !== milestoneId)) {
+      throw new ValidationError("A subtask must remain in its parent task's project and milestone.");
+    }
     const task: Task = {
       id: newId(),
       title: input.title.trim(),
@@ -157,15 +171,19 @@ export class TaskRepository {
       status,
       priority: input.priority ?? "medium",
       due_at: input.due_at ?? null,
-      project_id: input.project_id ?? null,
+      project_id: projectId,
+      milestone_id: milestoneId,
+      parent_task_id: input.parent_task_id ?? null,
+      estimated_minutes: input.estimated_minutes ?? null,
       created_at: ts,
       updated_at: ts,
       completed_at: status === "done" ? ts : null,
     };
     this.db.run(
-      `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, created_at, updated_at, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, milestone_id, parent_task_id, estimated_minutes, created_at, updated_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       task.id, task.title, task.description, task.status, task.priority, task.due_at, task.project_id,
+      task.milestone_id ?? null, task.parent_task_id ?? null, task.estimated_minutes ?? null,
       task.created_at, task.updated_at, task.completed_at,
     );
     return task;
@@ -177,13 +195,37 @@ export class TaskRepository {
     if (patch.status && patch.status !== existing.status) {
       next.completed_at = patch.status === "done" ? next.updated_at : null;
     }
+    if (next.parent_task_id) {
+      if (next.parent_task_id === id) throw new ValidationError("A task cannot be its own parent.");
+      const parent = this.require(next.parent_task_id);
+      let ancestor: Task | null = parent;
+      const visited = new Set<string>([id]);
+      while (ancestor) {
+        if (visited.has(ancestor.id)) throw new ValidationError("Subtask relationships cannot contain a cycle.");
+        visited.add(ancestor.id);
+        ancestor = ancestor.parent_task_id ? this.get(ancestor.parent_task_id) : null;
+      }
+      if (parent.project_id !== next.project_id || (parent.milestone_id ?? null) !== (next.milestone_id ?? null)) {
+        throw new ValidationError("A subtask must remain in its parent task's project and milestone.");
+      }
+    }
+    if (next.milestone_id) {
+      const milestone = this.db.one<{ project_id: string }>(`SELECT project_id FROM tal_milestones WHERE id = ?`, next.milestone_id);
+      if (!milestone) throw new NotFoundError("Milestone not found");
+      if (milestone.project_id !== next.project_id) throw new ValidationError("A task's milestone must belong to the same project.");
+    }
     this.db.run(
       `UPDATE tal_tasks SET title = ?, description = ?, status = ?, priority = ?, due_at = ?, project_id = ?,
-       updated_at = ?, completed_at = ? WHERE id = ?`,
+       milestone_id = ?, parent_task_id = ?, estimated_minutes = ?, updated_at = ?, completed_at = ? WHERE id = ?`,
       next.title, next.description, next.status, next.priority, next.due_at, next.project_id,
+      next.milestone_id ?? null, next.parent_task_id ?? null, next.estimated_minutes ?? null,
       next.updated_at, next.completed_at, id,
     );
     return next;
+  }
+
+  subtasks(parentId: string): Task[] {
+    return this.db.all<Task>(`SELECT * FROM tal_tasks WHERE parent_task_id = ? ORDER BY status = 'done', due_at IS NULL, due_at, created_at`, parentId);
   }
 
   complete(id: string): Task {
