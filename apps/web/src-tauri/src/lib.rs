@@ -15,7 +15,10 @@ struct DesktopStreamRegistry {
 const DEFAULT_API_BASE_URL: &str = "https://talorys.anselgames2021.workers.dev";
 
 fn api_base_url() -> &'static str {
-    option_env!("TALORYS_API_URL").unwrap_or(DEFAULT_API_BASE_URL)
+    match option_env!("TALORYS_API_URL") {
+        Some(value) if !value.trim().is_empty() => value,
+        _ => DEFAULT_API_BASE_URL,
+    }
 }
 
 #[derive(Serialize)]
