@@ -34,6 +34,7 @@ export const pl = {
   "nav.events": "Zdarzenia",
   "nav.reports": "Raporty",
   "nav.planner": "Planer",
+  "nav.projects": "Projekty",
   "nav.settings": "Ustawienia",
   "nav.lock": "Zablokuj",
 
@@ -121,6 +122,9 @@ export const pl = {
   "tasks.fieldPriority": "Priorytet",
   "tasks.fieldDue": "Termin",
   "tasks.fieldProject": "Projekt",
+  "tasks.parentTask": "Zadanie nadrzędne",
+  "tasks.noParentTask": "Brak zadania nadrzędnego",
+  "tasks.parentTaskHint": "Opcjonalnie. Umieść to zadanie w ramach większego zadania.",
   "tasks.optional": "Opcjonalne",
   "tasks.noProject": "Brak",
   "tasks.deleteTitle": "Usunąć zadanie?",
