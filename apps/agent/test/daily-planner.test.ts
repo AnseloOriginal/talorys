@@ -79,9 +79,7 @@ describe("daily planning", () => {
         expect(s.tasks.get(overflow.id)?.status).toBe("todo");
       } finally {
         s.db.run("DELETE FROM tal_daily_plans WHERE local_date = ?", plannedDate);
-        for (const task of s.tasks.list({ status: "all", project_id: project.id, limit: 100 })) {
-          s.tasks.delete(task.id);
-        }
+        s.db.run("DELETE FROM tal_tasks WHERE project_id = ?", project.id);
         s.projects.delete(project.id);
         s.settings.update({ timezone: original.timezone, workSchedule: original.workSchedule });
       }
