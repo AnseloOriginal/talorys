@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineTool, ToolError } from "./registry";
+import { defineTool } from "./registry";
 
 const windowSchema = z.object({
   start: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
@@ -38,7 +38,7 @@ export const availabilityTools = [
       const existing = ctx.services.availability.getOverride(date);
       const mergedBlocked = [...(existing?.blocked_windows ?? []), ...(input.blocked_windows ?? [])];
       const mergedAdded = [...(existing?.added_windows ?? []), ...(input.added_windows ?? [])];
-      const override = ctx.services.availability.setOverride(date, {
+      ctx.services.availability.setOverride(date, {
         available_minutes: input.available_minutes === undefined
           ? existing?.available_minutes ?? null
           : input.available_minutes,
