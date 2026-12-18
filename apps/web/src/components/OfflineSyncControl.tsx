@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, WifiOff } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { flushOutbox } from "../lib/api";
-import { localStoreAvailable, pendingMutations } from "../lib/local-store";
+import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-store";
 import { useToast } from "../hooks/toast";
 
 export function OfflineSyncControl() {
@@ -10,6 +10,7 @@ export function OfflineSyncControl() {
   const toast = useToast();
   const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
   const [pending, setPending] = useState(0);
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -17,17 +18,36 @@ export function OfflineSyncControl() {
     const refresh = async () => {
       if (!localStoreAvailable()) return;
       try {
-        const records = await pendingMutations();
-        if (active) setPending(records.length);
+        const [records, loaded] = await Promise.all([
+          pendingMutations(),
+          getMeta<boolean>("snapshot-loaded"),
+        ]);
+        if (active) {
+          setPending(records.length);
+          setSnapshotLoaded(loaded === true);
+        }
       } catch (error) {
         console.error("Could not read local sync status.", error);
       }
     };
     const onNetworkChange = () => {
-      setOnline(navigator.onLine);
-      void refresh();
+      const connected = navigator.onLine;
+      setOnline(connected);
+      if (connected) {
+        // Retry queued work automatically when connectivity returns.
+        void flushOutbox()
+          .catch((error: unknown) => console.error("Automatic offline sync failed.", error))
+          .finally(() => void refresh());
+      } else {
+        void refresh();
+      }
     };
     void refresh();
+    if (navigator.onLine) {
+      void flushOutbox()
+        .catch((error: unknown) => console.error("Startup offline sync failed.", error))
+        .finally(() => void refresh());
+    }
     window.addEventListener("online", onNetworkChange);
     window.addEventListener("offline", onNetworkChange);
     window.addEventListener("talorys:sync", refresh);
@@ -39,7 +59,20 @@ export function OfflineSyncControl() {
     };
   }, []);
 
-  if (!online || pending === 0) return null;
+  if (online && pending === 0 && snapshotLoaded) return null;
+
+  if (!online) {
+    return (
+      <div
+        role="status"
+        className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-fg-muted shadow-lg md:bottom-6"
+      >
+        <WifiOff className="h-4 w-4" />
+        <span>{t("sync.offline")}</span>
+        {pending > 0 && <span className="font-medium">· {t("sync.pending", { count: pending })}</span>}
+      </div>
+    );
+  }
 
   const sync = async () => {
     setSyncing(true);

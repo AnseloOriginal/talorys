@@ -20,6 +20,12 @@ beforeEach(async () => {
 });
 
 describe("remote bearer access", () => {
+  it("does not accept a personal access token as a desktop session", async () => {
+    const token = await mint("write");
+    expect((await bearer(token).call("/api/tasks")).status).toBe(200);
+    expect((await bearer(token).call("/api/tasks", { headers: { "x-talorys-client": "desktop" } })).status).toBe(401);
+  });
+
   it("write token crud: tasks and notes without cookie or CSRF header", async () => {
     const b = bearer(await mint("write"));
 

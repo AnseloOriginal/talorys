@@ -52,50 +52,130 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, message, body.error?.details, body.error?.reason);
 }
 
+declare global {
+  interface Window {
+    __TAURI__?: {
+      core?: {
+        invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+        Channel: new <T>() => { onmessage?: (message: T) => void };
+      };
+    };
+  }
+}
+
+interface DesktopApiResponse {
+  status: number;
+  body: string;
+}
+
+function isDesktopRuntime(): boolean {
+  return typeof window !== "undefined" && typeof window.__TAURI__?.core?.invoke === "function";
+}
+
+async function desktopRequest(path: string, method: string, body?: unknown): Promise<Response> {
+  const core = window.__TAURI__?.core;
+  if (!core?.invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
+  const token = await getMeta<string>("desktop-session-token");
+  try {
+    const result = await core.invoke<DesktopApiResponse>("desktop_api_request", {
+      path: `/api${path}`,
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      token,
+    });
+    return new Response(result.body, {
+      status: result.status,
+      headers: { "content-type": "application/json" },
+    });
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function request<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: init.method ?? "GET",
-    credentials: "same-origin",
-    headers: {
-      [CSRF_HEADER]: "1",
-      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
-    },
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    signal: init.signal,
-  }).catch(rethrowNetworkFailure);
+  const method = init.method ?? "GET";
+  const desktop = isDesktopRuntime();
+  const requestPath = desktop && path === "/auth/login" ? "/auth/desktop-login" : path;
+  const res = desktop
+    ? await desktopRequest(requestPath, method, init.body)
+    : await fetch(`/api${path}`, {
+        method,
+        credentials: "same-origin",
+        headers: {
+          [CSRF_HEADER]: "1",
+          ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: init.signal,
+      }).catch(rethrowNetworkFailure);
   if (!res.ok) {
     const error = await toApiError(res);
     if (res.status === 401 && !path.startsWith("/auth/")) for (const fn of unauthorizedListeners) fn();
     throw error;
   }
-  return (await res.json()) as T;
+  const result = (await res.json()) as T & { token?: string };
+  if (desktop && method === "POST" && path === "/auth/login") {
+    if (!result.token) throw new ApiError(500, "INTERNAL_ERROR", "Desktop login did not return a session token.");
+    await setMeta("desktop-session-token", result.token);
+    delete result.token;
+  }
+  return result as T;
 }
 
 let flushing = false;
+let flushRequested = false;
 
 function signalSyncChange(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("talorys:sync"));
 }
 
 export async function flushOutbox(): Promise<void> {
-  if (!localStoreAvailable() || isOffline() || flushing) return;
+  if (!localStoreAvailable() || isOffline()) return;
+  if (flushing) {
+    flushRequested = true;
+    return;
+  }
+
   flushing = true;
+  let completed = false;
   try {
-    const records = await pendingMutations();
-    for (const record of records) {
-      const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
-        method: "POST",
-        body: { mutations: [record.mutation] },
-      });
-      await acknowledgeMutations(response.results.map((result) => result.mutation_id));
-    }
-    if (records.length) {
-      const snapshot = await request("/sync/snapshot");
-      await cacheApiResponse("/sync/snapshot", snapshot);
-      signalSyncChange();
+    for (;;) {
+      flushRequested = false;
+      const records = await pendingMutations();
+      for (const record of records) {
+        const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
+          method: "POST",
+          body: { mutations: [record.mutation] },
+        });
+        const acknowledged = response.results?.some((result) => result.mutation_id === record.mutation_id);
+        if (!acknowledged) {
+          throw new ApiError(502, "INTERNAL_ERROR", "The server did not confirm a queued change. It remains saved locally.");
+        }
+        await acknowledgeMutations([record.mutation_id]);
+      }
+
+      // Refresh after mutations, and also retry the first snapshot when an earlier
+      // bootstrap attempt failed while the app was online.
+      if (records.length || !(await getMeta<boolean>("snapshot-loaded"))) {
+        const snapshot = await request("/sync/snapshot");
+        await cacheApiResponse("/sync/snapshot", snapshot);
+        signalSyncChange();
+      }
+
+      // A save can be queued while this flush is sending an earlier mutation. Loop
+      // until both the outbox and any concurrent flush request have been drained.
+      const remaining = await pendingMutations();
+      if (flushRequested || remaining.length > 0) continue;
+      completed = true;
+      break;
     }
   } finally {
     flushing = false;
+    const runAgain = completed && flushRequested;
+    flushRequested = false;
+    if (runAgain && !isOffline()) {
+      void flushOutbox().catch((error: unknown) => console.error("Could not finish syncing newly queued changes.", error));
+    }
   }
 }
 
@@ -118,8 +198,6 @@ function isValidOfflineSession(session: OfflineSession | undefined): session is 
 /** JSON API call with a persistent read cache and an offline write queue for core work data. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
-
   if (method !== "GET" && localStoreAvailable()) {
     const local = await localMutation(path, method, init.body);
     if (local.handled) {
@@ -163,8 +241,25 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         expires_at: (result as { expires_at?: string }).expires_at,
       });
     }
+    if (method === "GET" && path === "/auth/session" && (result as { authenticated?: boolean }).authenticated && localStoreAvailable()) {
+      // Bootstrap the local task/note/project copy on the first successful online session.
+      // Flush queued offline edits before replacing local entities with a server snapshot.
+      if (!(await getMeta<boolean>("snapshot-loaded"))) {
+        try {
+          if ((await pendingMutations()).length > 0) await flushOutbox();
+          if (!(await getMeta<boolean>("snapshot-loaded"))) {
+            const snapshot = await request("/sync/snapshot");
+            await cacheApiResponse("/sync/snapshot", snapshot);
+          }
+        } catch (error) {
+          console.error("Could not bootstrap the offline snapshot. It will be retried next time.", error);
+        }
+      }
+    }
+    if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
     return result;
   } catch (error) {
+    if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
     if (method === "GET" && error instanceof NetworkError) {
       if (path === "/auth/session") {
         const cachedSession = await getMeta<OfflineSession>("offline-session");
@@ -180,11 +275,118 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 /**
  * POSTs a chat message and consumes the Server-Sent Events response incrementally.
  */
+interface DesktopStreamMessage {
+  type: "response" | "chunk";
+  status?: number;
+  bytes?: number[];
+}
+
+async function streamDesktopChat(
+  payload: { conversation_id?: string; message: string; retry?: boolean },
+  onEvent: (event: ChatStreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const core = window.__TAURI__?.core;
+  if (!core?.Channel || !core.invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+
+  const token = await getMeta<string>("desktop-session-token");
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+  const decoder = new TextDecoder();
+  let status: number | undefined;
+  let buffer = "";
+  let errorBody = "";
+
+  const emitFrame = (raw: string) => {
+    const data = raw
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return;
+    try {
+      onEvent(JSON.parse(data) as ChatStreamEvent);
+    } catch {
+      /* ignore malformed SSE frames */
+    }
+  };
+
+  const drainFrames = (final = false) => {
+    for (;;) {
+      const boundary = /\r?\n\r?\n/.exec(buffer);
+      if (!boundary || boundary.index === undefined) break;
+      emitFrame(buffer.slice(0, boundary.index));
+      buffer = buffer.slice(boundary.index + boundary[0].length);
+    }
+    if (final && buffer.trim()) {
+      emitFrame(buffer);
+      buffer = "";
+    }
+  };
+
+  const channel = new core.Channel<DesktopStreamMessage>();
+  channel.onmessage = (message) => {
+    if (message.type === "response") {
+      status = message.status;
+      return;
+    }
+    const text = decoder.decode(new Uint8Array(message.bytes ?? []), { stream: true });
+    if (status !== undefined && status >= 200 && status < 300) {
+      if (!signal.aborted) {
+        buffer += text;
+        drainFrames();
+      }
+    } else {
+      errorBody += text;
+    }
+  };
+
+  const requestId = crypto.randomUUID();
+  const cancelNativeRequest = () => {
+    void core.invoke<void>("desktop_api_cancel_stream", { requestId }).catch((error: unknown) => {
+      console.warn("Could not cancel the native Talorys chat request.", error);
+    });
+  };
+  signal.addEventListener("abort", cancelNativeRequest, { once: true });
+
+  try {
+    await core.invoke<void>("desktop_api_stream", {
+      path: "/api/chat",
+      body: JSON.stringify(payload),
+      token,
+      requestId,
+      onChunk: channel,
+    });
+  } catch (error) {
+    if (!signal.aborted) throw new NetworkError(error instanceof Error ? error.message : String(error));
+  } finally {
+    signal.removeEventListener("abort", cancelNativeRequest);
+  }
+
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+  const tail = decoder.decode();
+  if (status !== undefined && status >= 200 && status < 300) {
+    buffer += tail;
+    drainFrames(true);
+    return;
+  }
+  errorBody += tail;
+  const responseStatus = status ?? 502;
+  const error = await toApiError(new Response(errorBody, { status: responseStatus }));
+  if (responseStatus === 401) for (const fn of unauthorizedListeners) fn();
+  throw error;
+}
+
+/**
+ * POSTs a chat message and consumes the Server-Sent Events response incrementally.
+ */
 export async function streamChat(
   payload: { conversation_id?: string; message: string; retry?: boolean },
   onEvent: (event: ChatStreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
+  if (isDesktopRuntime()) return streamDesktopChat(payload, onEvent, signal);
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
   const res = await fetch("/api/chat", {
     method: "POST",
     credentials: "same-origin",
@@ -200,25 +402,29 @@ export async function streamChat(
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  const emitFrame = (raw: string) => {
+    const data = raw
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    if (!data) return;
+    try {
+      onEvent(JSON.parse(data) as ChatStreamEvent);
+    } catch {
+      /* ignore malformed SSE frames */
+    }
+  };
   for (;;) {
     const { value, done } = await reader.read().catch(rethrowNetworkFailure);
     if (done) break;
     buffer += value;
-    let boundary: number;
-    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-      const raw = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const data = raw
-        .split("\n")
-        .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trimStart())
-        .join("\n");
-      if (!data) continue;
-      try {
-        onEvent(JSON.parse(data) as ChatStreamEvent);
-      } catch {
-        /* ignore malformed frame */
-      }
+    for (;;) {
+      const boundary = /\r?\n\r?\n/.exec(buffer);
+      if (!boundary || boundary.index === undefined) break;
+      emitFrame(buffer.slice(0, boundary.index));
+      buffer = buffer.slice(boundary.index + boundary[0].length);
     }
   }
+  if (buffer.trim()) emitFrame(buffer);
 }

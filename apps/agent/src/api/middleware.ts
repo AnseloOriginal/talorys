@@ -5,7 +5,7 @@ import type { AppEnv } from "./app";
 import { AppError, ValidationError } from "./errors";
 
 /** Routes reachable without a session. Nothing here can claim ownership or read owner data. */
-const PUBLIC_ROUTES = new Set(["GET /api/health", "POST /api/auth/login", "GET /api/auth/session"]);
+const PUBLIC_ROUTES = new Set(["GET /api/health", "POST /api/auth/login", "POST /api/auth/desktop-login", "GET /api/auth/session"]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -30,9 +30,9 @@ function allowedOrigins(c: Context<AppEnv>): Set<string> {
 
 /**
  * CSRF defence in depth for state-changing requests:
- *  1. SameSite=Strict session cookie (set at login),
- *  2. a custom request header that cross-site forms cannot send without a CORS preflight (never granted),
- *  3. Origin / Sec-Fetch-Site verification.
+ *  1. SameSite=Strict session cookie for browsers (desktop uses an explicit native client header),
+ *  2. a custom request header that cross-site forms cannot send without a CORS preflight,
+ *  3. Origin / Sec-Fetch-Site verification when those browser headers are present.
  */
 export const csrfProtection: MiddlewareHandler<AppEnv> = async (c, next) => {
   // Set only after `remoteAuth` validated a token; a header alone never skips this check.
@@ -56,6 +56,12 @@ export function sessionCookieName(c: Context<AppEnv>): string {
 }
 
 export function readSessionToken(c: Context<AppEnv>): string | null {
+  // Native desktop requests carry an ordinary session token in Authorization.
+  // Do not fall back to cookies when the desktop marker is present.
+  if (c.req.header("x-talorys-client") === "desktop") {
+    const match = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "");
+    return match?.[1] ?? null;
+  }
   const header = c.req.header("cookie");
   if (!header) return null;
   const name = sessionCookieName(c);

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { canCachePath, offlineRead } from "../src/lib/offline-data";
+import { cacheApiResponse, canCachePath, offlineRead } from "../src/lib/offline-data";
+import { cacheResponse, setMeta, storeEntities } from "../src/lib/local-store";
 
 const { task, project } = vi.hoisted(() => ({
   task: {
@@ -70,5 +71,20 @@ describe("offline today overview", () => {
         last_activity_at: project.updated_at,
       }),
     ]);
+  });
+});
+
+describe("offline snapshot bootstrap", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("stores the server snapshot as the local task, note and project baseline", async () => {
+    const snapshot = { tasks: [task], notes: [], projects: [project] };
+    await cacheApiResponse("/sync/snapshot", snapshot);
+
+    expect(cacheResponse).toHaveBeenCalledWith("/sync/snapshot", snapshot);
+    expect(storeEntities).toHaveBeenNthCalledWith(1, "task", [task], true);
+    expect(storeEntities).toHaveBeenNthCalledWith(2, "note", [], true);
+    expect(storeEntities).toHaveBeenNthCalledWith(3, "project", [project], true);
+    expect(setMeta).toHaveBeenCalledWith("snapshot-loaded", true);
   });
 });

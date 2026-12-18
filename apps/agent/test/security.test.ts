@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStub, BASE, client, freshIp, inAgent, loggedIn, password } from "./helpers";
+import { agentStub, BASE, bearer, client, freshIp, inAgent, loggedIn, password } from "./helpers";
 
 const PRIVATE_ROUTES: [string, string][] = [
   ["GET", "/api/conversations"],
@@ -75,6 +75,44 @@ describe("authentication boundary", () => {
     const stolen = c.cookie!;
     await c.call("/api/auth/logout", { method: "POST", body: {} });
     expect((await client({ cookie: stolen }).call("/api/tasks")).status).toBe(401);
+  });
+
+  it("authenticates desktop bearer sessions and revokes them on logout", async () => {
+    const login = await client().call("/api/auth/desktop-login", {
+      method: "POST",
+      body: { password: password() },
+      headers: { "x-talorys-client": "desktop" },
+    });
+    expect(login.status).toBe(200);
+    const result = (await login.json()) as { authenticated: boolean; token: string; expires_at: string };
+    expect(result).toMatchObject({ authenticated: true });
+    expect(result.token).toEqual(expect.any(String));
+    expect(Date.parse(result.expires_at)).toBeGreaterThan(Date.now());
+
+    const desktop = bearer(result.token);
+    const call = (
+      path: string,
+      init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) =>
+      desktop.call(path, {
+        ...init,
+        headers: {
+          "x-talorys-client": "desktop",
+          ...(init.method && init.method !== "GET" ? { "x-talorys-request": "1" } : {}),
+          ...init.headers,
+        },
+      });
+
+    expect(await (await call("/api/auth/session")).json()).toMatchObject({ authenticated: true });
+    // The desktop marker does not turn a bearer session into a CSRF bypass.
+    expect((await call("/api/tasks", { method: "POST", body: { title: "Missing CSRF" }, headers: { "x-talorys-request": "" } })).status).toBe(403);
+    const created = await call("/api/tasks", { method: "POST", body: { title: "Desktop task" } });
+    expect(created.status).toBe(201);
+    expect((await call("/api/sync/snapshot")).status).toBe(200);
+
+    expect((await call("/api/auth/logout", { method: "POST", body: {} })).status).toBe(200);
+    expect((await call("/api/tasks")).status).toBe(401);
+    expect(await (await call("/api/auth/session")).json()).toMatchObject({ authenticated: false });
   });
 
   it("expired and idle sessions are rejected", async () => {

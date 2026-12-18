@@ -136,12 +136,15 @@ export async function hasEntityState(entity: Entity): Promise<boolean> {
 
 export async function storeEntities(entity: Entity, values: EntityValue[], replace = false): Promise<void> {
   const db = await openDatabase();
-  const transaction = db.transaction([STORE_ENTITIES, STORE_DELETED], "readwrite");
+  const stores = replace ? [STORE_ENTITIES, STORE_DELETED, STORE_OUTBOX] : [STORE_ENTITIES, STORE_DELETED];
+  const transaction = db.transaction(stores, "readwrite");
   const entities = transaction.objectStore(STORE_ENTITIES);
   const deleted = transaction.objectStore(STORE_DELETED);
-  const write = () => {
+  const write = (pendingKeys = new Set<string>()) => {
     for (const value of values) {
       const key = entityKey(entity, value.id);
+      // A server snapshot must not overwrite optimistic edits that are still queued.
+      if (pendingKeys.has(key)) continue;
       entities.put({ key, entity, value } satisfies EntityRecord);
       deleted.delete(key);
     }
@@ -149,15 +152,27 @@ export async function storeEntities(entity: Entity, values: EntityValue[], repla
   if (replace) {
     const recordsRequest = entities.getAll() as IDBRequest<EntityRecord[]>;
     const deletedRequest = deleted.getAll() as IDBRequest<{ key: string }[]>;
+    const outboxRequest = transaction.objectStore(STORE_OUTBOX).getAll() as IDBRequest<OutboxRecord[]>;
     let recordsReady = false;
     let deletedReady = false;
+    let outboxReady = false;
     let written = false;
     const clearAndWrite = () => {
-      if (!recordsReady || !deletedReady || written) return;
+      if (!recordsReady || !deletedReady || !outboxReady || written) return;
       written = true;
-      for (const record of recordsRequest.result) if (record.entity === entity) entities.delete(record.key);
-      for (const record of deletedRequest.result) if (record.key.startsWith(`${entity}:`)) deleted.delete(record.key);
-      write();
+      const prefix = `${entity}:`;
+      const pendingKeys = new Set(
+        outboxRequest.result
+          .filter((record) => record.mutation.entity === entity)
+          .map((record) => entityKey(entity, record.mutation.entity_id)),
+      );
+      for (const record of recordsRequest.result) {
+        if (record.entity === entity && !pendingKeys.has(record.key)) entities.delete(record.key);
+      }
+      for (const record of deletedRequest.result) {
+        if (record.key.startsWith(prefix) && !pendingKeys.has(record.key)) deleted.delete(record.key);
+      }
+      write(pendingKeys);
     };
     recordsRequest.onsuccess = () => {
       recordsReady = true;
@@ -165,6 +180,10 @@ export async function storeEntities(entity: Entity, values: EntityValue[], repla
     };
     deletedRequest.onsuccess = () => {
       deletedReady = true;
+      clearAndWrite();
+    };
+    outboxRequest.onsuccess = () => {
+      outboxReady = true;
       clearAndWrite();
     };
   } else {
