@@ -23,6 +23,7 @@ const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: Luc
   { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
   { to: "/events", label: "nav.events", icon: Webhook, desktopOnly: true },
   { to: "/reports", label: "nav.reports", icon: ChartNoAxesCombined },
+  { to: "/planner", label: "nav.planner", icon: CalendarClock },
 ];
 
 export function AppShell() {
@@ -145,7 +146,7 @@ export function AppShell() {
         {/* Mobile bottom navigation */}
         <nav
           aria-label={t("nav.main")}
-          className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-7 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-8 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
           {NAV.filter((item) => !item.desktopOnly).map(({ to, label, mobileLabel, icon: Icon }) => (
             <NavLink
