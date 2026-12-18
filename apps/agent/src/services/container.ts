@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { Database } from "../db/database";
 import { TaskRepository } from "../db/repositories/tasks";
+import { MilestoneRepository } from "../db/repositories/milestones";
 import { MemoryRepository } from "../db/repositories/memories";
 import { NoteRepository, ProjectRepository } from "../db/repositories/notes";
 import { ConversationRepository } from "../db/repositories/conversations";
@@ -32,6 +33,7 @@ import { EventIngestionService } from "../events/ingestion";
 export interface Services {
   db: Database;
   tasks: TaskRepository;
+  milestones: MilestoneRepository;
   memories: MemoryRepository;
   notes: NoteRepository;
   projects: ProjectRepository;
@@ -95,6 +97,7 @@ export function createServices(
   const memories = new MemoryRepository(db);
   const usage = new UsageService(db);
   const tasks = new TaskRepository(db);
+  const milestones = new MilestoneRepository(db);
   const notes = new NoteRepository(db);
   const projects = new ProjectRepository(db);
   const memoryHistory = new MemoryHistoryService(db, memories, settings, usage, activity, memoryHooks);
@@ -152,6 +155,7 @@ export function createServices(
   return {
     db,
     tasks,
+    milestones,
     memories,
     notes,
     projects,
