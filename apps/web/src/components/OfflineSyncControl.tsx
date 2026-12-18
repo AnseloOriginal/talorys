@@ -36,6 +36,11 @@ export function OfflineSyncControl() {
       }
     };
     void refresh();
+    if (navigator.onLine) {
+      void flushOutbox()
+        .catch((error: unknown) => console.error("Startup offline sync failed.", error))
+        .finally(() => void refresh());
+    }
     window.addEventListener("online", onNetworkChange);
     window.addEventListener("offline", onNetworkChange);
     window.addEventListener("talorys:sync", refresh);
