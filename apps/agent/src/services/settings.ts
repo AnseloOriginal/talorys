@@ -1,4 +1,4 @@
-import { AI_CAPABILITIES, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
+import { AI_CAPABILITIES, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, DEFAULT_WORK_SCHEDULE, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
 import type { z } from "zod";
 import { type Database, now } from "../db/database";
 import { ValidationError } from "../api/errors";
@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   updateCheck: true,
   webSearch: { ...DEFAULT_WEB_SEARCH },
   aiRouting: DEFAULT_AI_ROUTING,
+  workSchedule: DEFAULT_WORK_SCHEDULE,
 };
 
 const SETTINGS_KEY = "app.settings";
@@ -46,6 +47,7 @@ export class SettingsService {
           ...(stored.aiRouting ? (oldRoute ?? {}) : { model: stored.model ?? DEFAULT_MODEL }),
         }];
       })),
+      workSchedule: stored.workSchedule ?? DEFAULT_WORK_SCHEDULE,
     };
     const parsed = settingsSchema.safeParse(merged);
     if (parsed.success) return parsed.data;
