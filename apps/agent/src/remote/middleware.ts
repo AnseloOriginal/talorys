@@ -47,6 +47,12 @@ async function recordRequest(c: Context<AppEnv>, caller: RemoteCaller, status: n
  * token sets `remote`, which is what lets the request skip the CSRF and session checks.
  */
 export const remoteAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
+  // Desktop sessions use the same revocable session table as browser sessions.
+  // They are distinguished by an explicit client marker and validated by requireSession.
+  if (c.req.header("x-talorys-client") === "desktop") {
+    c.set("remote", null);
+    return next();
+  }
   const header = c.req.header("authorization");
   if (header === undefined) {
     c.set("remote", null);
