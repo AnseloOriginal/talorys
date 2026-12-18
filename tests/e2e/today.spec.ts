@@ -80,7 +80,7 @@ test.describe("Today", () => {
     await login(page);
     await expect(page.getByRole("region", { name: "Your Focus" })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main" }).last();
-    await expect(nav.getByRole("link")).toHaveCount(8);
+    await expect(nav.getByRole("link")).toHaveCount(9);
     await nav.getByRole("link", { name: "Today" }).click();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
