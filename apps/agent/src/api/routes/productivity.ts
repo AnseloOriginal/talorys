@@ -41,7 +41,7 @@ productivityRoutes.post("/productivity/activity/:id/ignore", (c) => {
 });
 
 productivityRoutes.post("/productivity/activity/categorize", async (c) => {
-  const result = await c.env.agent.services.activityIntelligence.categorize("new_data");
+  const result = await c.env.agent.services.activityIntelligence.categorize("manual");
   return c.json(result);
 });
 
