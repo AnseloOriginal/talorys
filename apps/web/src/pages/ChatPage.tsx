@@ -17,6 +17,7 @@ import {
   Search,
   Square,
   Trash2,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { ApprovalCard } from "../components/ApprovalCard";
@@ -64,6 +65,7 @@ export function ChatPage() {
   const conversation = useConversation(conversationId);
   const [stream, setStream] = useState<StreamState | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -83,6 +85,16 @@ export function ChatPage() {
 
   usePageTitle(conversation.data?.conversation.title ?? t("nav.chat"));
 
+  useEffect(() => {
+    const updateOnline = () => setOnline(navigator.onLine);
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+    };
+  }, []);
+
   // Reset transient stream state when switching conversations (unless it belongs to the new one).
   useEffect(() => {
     setStream((s) => (s && s.conversationId === (conversationId ?? null) ? s : streaming ? s : null));
@@ -98,7 +110,7 @@ export function ChatPage() {
   }, [messages.length, stream?.text, stream?.tools.length, stream?.error]);
 
   async function send(text: string, opts: { retry?: boolean } = {}) {
-    if (streamingHere) return;
+    if (!online || streamingHere) return;
     const controller = new AbortController();
     abortRef.current = controller;
     stickToBottom.current = true;
@@ -270,7 +282,7 @@ export function ChatPage() {
           )}
         </div>
 
-        <Composer key={new URLSearchParams(location.search).get("prompt") ?? ""} initialValue={new URLSearchParams(location.search).get("prompt") ?? ""} streaming={streamingHere || remoteStreaming} onSend={(t) => void send(t)} onStop={stop} autoFocus={showEmpty} restoreRef={restoreDraft} />
+        <Composer key={new URLSearchParams(location.search).get("prompt") ?? ""} initialValue={new URLSearchParams(location.search).get("prompt") ?? ""} online={online} streaming={streamingHere || remoteStreaming} onSend={(t) => void send(t)} onStop={stop} autoFocus={showEmpty} restoreRef={restoreDraft} />
         <div role="status" className="sr-only">{announcement}</div>
       </section>
 
@@ -656,6 +668,7 @@ function AssistantBubble({
 }
 
 function Composer({
+  online,
   streaming,
   onSend,
   onStop,
@@ -663,6 +676,7 @@ function Composer({
   restoreRef,
   initialValue,
 }: {
+  online: boolean;
   streaming: boolean;
   onSend: (t: string) => void;
   onStop: () => void;
@@ -687,7 +701,7 @@ function Composer({
 
   function submit() {
     const text = value.trim();
-    if (!text || streaming) return;
+    if (!text || !online || streaming) return;
     onSend(text);
     setValue("");
   }
@@ -700,6 +714,12 @@ function Composer({
 
   return (
     <div className="chat-composer shrink-0 border-t border-border bg-bg px-3 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] pt-3 md:px-6 md:pb-5">
+      {!online && (
+        <div role="status" className="mx-auto mb-2 flex w-full max-w-3xl items-center gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-warning">
+          <WifiOff className="h-4 w-4 shrink-0" aria-hidden />
+          <span>{t("chat.offlineNotice")}</span>
+        </div>
+      )}
       <div className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-2xl border border-border bg-surface p-2 shadow-sm focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/15">
         <textarea
           ref={ref}
@@ -718,7 +738,7 @@ function Composer({
             <Square className="h-3.5 w-3.5 fill-current" />
           </Button>
         ) : (
-          <Button size="icon" onClick={submit} disabled={!value.trim()} aria-label={t("chat.sendMessage")} className="rounded-xl">
+          <Button size="icon" onClick={submit} disabled={!online || !value.trim()} aria-label={t("chat.sendMessage")} className="rounded-xl">
             <ArrowUp className="h-4 w-4" />
           </Button>
         )}
