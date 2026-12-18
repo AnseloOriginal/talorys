@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, WifiOff } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { flushOutbox } from "../lib/api";
 import { localStoreAvailable, pendingMutations } from "../lib/local-store";
@@ -24,8 +24,16 @@ export function OfflineSyncControl() {
       }
     };
     const onNetworkChange = () => {
-      setOnline(navigator.onLine);
-      void refresh();
+      const connected = navigator.onLine;
+      setOnline(connected);
+      if (connected) {
+        // Retry queued work automatically when connectivity returns.
+        void flushOutbox()
+          .catch((error: unknown) => console.error("Automatic offline sync failed.", error))
+          .finally(() => void refresh());
+      } else {
+        void refresh();
+      }
     };
     void refresh();
     window.addEventListener("online", onNetworkChange);
@@ -39,7 +47,20 @@ export function OfflineSyncControl() {
     };
   }, []);
 
-  if (!online || pending === 0) return null;
+  if (online && pending === 0) return null;
+
+  if (!online) {
+    return (
+      <div
+        role="status"
+        className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-fg-muted shadow-lg md:bottom-6"
+      >
+        <WifiOff className="h-4 w-4" />
+        <span>{t("sync.offline")}</span>
+        {pending > 0 && <span className="font-medium">· {t("sync.pending", { count: pending })}</span>}
+      </div>
+    );
+  }
 
   const sync = async () => {
     setSyncing(true);
