@@ -1,7 +1,16 @@
 use futures_util::StreamExt;
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::Mutex;
 use std::time::Duration;
+use tauri::State;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Default)]
+struct DesktopStreamRegistry {
+    active: Mutex<HashMap<String, CancellationToken>>,
+}
 
 #[derive(Serialize)]
 struct DesktopApiResponse {
@@ -113,30 +122,72 @@ async fn desktop_api_stream(
     path: String,
     body: String,
     token: Option<String>,
+    request_id: String,
     on_chunk: tauri::ipc::Channel<DesktopStreamMessage>,
+    registry: State<'_, DesktopStreamRegistry>,
 ) -> Result<(), String> {
-    let response = desktop_request_builder(&base_url, &path, "POST", Some(body), token)?
-        .send()
-        .await
-        .map_err(network_error)?;
-    let status = response.status().as_u16();
-    on_chunk
-        .send(DesktopStreamMessage::Response { status })
-        .map_err(|error| error.to_string())?;
-
-    let mut stream = response.bytes_stream();
-    let mut total = 0usize;
-    while let Some(chunk) = stream.next().await {
-        let bytes = chunk.map_err(|error| format!("The Talorys chat stream failed: {error}"))?;
-        total += bytes.len();
-        if total > 8 * 1024 * 1024 {
-            return Err("The Talorys chat response was larger than the desktop client allows.".into());
-        }
-        on_chunk
-            .send(DesktopStreamMessage::Chunk { bytes: bytes.to_vec() })
-            .map_err(|error| error.to_string())?;
+    if request_id.is_empty() || request_id.len() > 128 {
+        return Err("Invalid desktop request identifier.".into());
     }
-    Ok(())
+    let cancellation = CancellationToken::new();
+    {
+        let mut active = registry
+            .active
+            .lock()
+            .map_err(|_| "Desktop request registry is unavailable.".to_string())?;
+        if active.contains_key(&request_id) {
+            return Err("A desktop request with this identifier is already active.".into());
+        }
+        active.insert(request_id.clone(), cancellation.clone());
+    }
+
+    let result = async {
+        let response = tokio::select! {
+            _ = cancellation.cancelled() => return Err("The chat request was cancelled.".into()),
+            response = desktop_request_builder(&base_url, &path, "POST", Some(body), token)?
+                .send() => response.map_err(network_error)?,
+        };
+        let status = response.status().as_u16();
+        on_chunk
+            .send(DesktopStreamMessage::Response { status })
+            .map_err(|error| error.to_string())?;
+
+        let mut stream = response.bytes_stream();
+        let mut total = 0usize;
+        loop {
+            let next = tokio::select! {
+                _ = cancellation.cancelled() => break,
+                item = stream.next() => item,
+            };
+            let Some(chunk) = next else { break };
+            let bytes = chunk.map_err(|error| format!("The Talorys chat stream failed: {error}"))?;
+            total += bytes.len();
+            if total > 8 * 1024 * 1024 {
+                return Err("The Talorys chat response was larger than the desktop client allows.".into());
+            }
+            on_chunk
+                .send(DesktopStreamMessage::Chunk { bytes: bytes.to_vec() })
+                .map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }.await;
+
+    if let Ok(mut active) = registry.active.lock() {
+        active.remove(&request_id);
+    }
+    result
+}
+
+#[tauri::command]
+fn desktop_api_cancel_stream(
+    request_id: String,
+    registry: State<'_, DesktopStreamRegistry>,
+) {
+    if let Ok(active) = registry.active.lock() {
+        if let Some(cancellation) = active.get(&request_id) {
+            cancellation.cancel();
+        }
+    }
 }
 
 fn network_error(error: reqwest::Error) -> String {
@@ -150,7 +201,8 @@ fn network_error(error: reqwest::Error) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_api_stream])
+        .manage(DesktopStreamRegistry::default())
+        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_api_stream, desktop_api_cancel_stream])
         .run(tauri::generate_context!())
         .expect("failed to run Talorys");
 }
