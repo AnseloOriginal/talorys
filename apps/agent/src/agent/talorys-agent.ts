@@ -191,14 +191,12 @@ export class TalorysAgent extends Agent<Env, AgentState> {
       if (provider) providers.push(provider);
       else this.services.activity.record("ai.fallback_unavailable", `Skipped unconfigured ${fallback.provider} fallback for ${capability}`);
     }
-    return providers.length === 1
-      ? primary
-      : new ResilientAIProvider(
-          providers,
-          route.retries,
-          route.retryDelayMs,
-          (from, to, reason) => this.services.activity.record("ai.provider_fallback", `${capability}: ${from} failed; switched to ${to}. ${reason.slice(0, 220)}`),
-        );
+    return new ResilientAIProvider(
+      providers,
+      route.retries,
+      route.retryDelayMs,
+      (from, to, reason) => this.services.activity.record("ai.provider_fallback", `${capability}: ${from} failed; switched to ${to}. ${reason.slice(0, 220)}`),
+    );
   }
 
   /** Memory conflict checks use the independently configured memory_checks provider/model. */
