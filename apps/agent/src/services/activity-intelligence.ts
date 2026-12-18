@@ -64,7 +64,9 @@ export class ActivityIntelligenceService {
   ) {}
 
   async categorize(reason: CategorizationReason = "new_data"): Promise<{ processed: number; matched: number; unallocated: number; skipped?: string }> {
-    const events = this.repository.pending(100, reason === "hourly" || reason === "manual");
+    // Keep structured responses small enough for providers with limited output budgets.
+    // Large batches (100 records) routinely exceed Gemini's JSON response capacity.
+    const events = this.repository.pending(20, reason === "hourly" || reason === "manual");
     if (!events.length) return { processed: 0, matched: 0, unallocated: 0 };
 
     // Idle records are observations, not work items; retain them for reports but don't ask the model to assign them.
@@ -132,8 +134,10 @@ export class ActivityIntelligenceService {
       "Prefer a task match only when the evidence is specific. A project-only match is acceptable when the project is clear but the task is not.",
       "When evidence is weak, use null IDs and confidence below 0.55; do not invent project, milestone or task IDs.",
       "A milestone must belong to the selected project. A task must belong to the selected project/milestone.",
-      "Return JSON only in this exact shape: { \"classifications\": [ { \"activity_id\": string, \"project_id\": string|null, \"milestone_id\": string|null, \"task_id\": string|null, \"confidence\": number, \"rationale\": string } ] }.",
-      "Return exactly one classification for every supplied activity_id.",
+      "Return only one valid JSON object. Do not use Markdown fences, commentary, or trailing text.",
+      "Use this exact compact shape: {\"classifications\":[{\"activity_id\":\"...\",\"project_id\":null,\"milestone_id\":null,\"task_id\":null,\"confidence\":0.0,\"rationale\":\"short reason\"}]}.",
+      "Keep each rationale under 12 words. Use null for every unknown ID.",
+      "Return exactly one classification for every supplied activity_id, with no extra keys or trailing commas.",
     ].join("\n");
 
     let result: { text: string; usage: Usage };
