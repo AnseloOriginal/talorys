@@ -8,6 +8,27 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+describe("protected system automations", () => {
+  it("lists internal jobs but rejects user automation operations on their synthetic IDs", async () => {
+    const owner = await loggedIn();
+    const response = await owner.json("/api/automations");
+    const system = response.system_automations as Array<{ id: string; removable: boolean }>;
+    expect(system.map((item) => item.id)).toEqual(expect.arrayContaining([
+      "system.activity-on-new-data",
+      "system.activity-hourly",
+      "system.daily-planning",
+      "system.weekly-report",
+    ]));
+    expect(system.every((item) => item.removable === false)).toBe(true);
+    for (const item of system) {
+      expect((await owner.call("/api/automations/" + item.id)).status).toBe(404);
+      expect((await owner.call("/api/automations/" + item.id, { method: "PATCH", body: { enabled: false } })).status).toBe(404);
+      expect((await owner.call("/api/automations/" + item.id, { method: "DELETE" })).status).toBe(404);
+      expect((await owner.call("/api/automations/" + item.id + "/run", { method: "POST" })).status).toBe(404);
+    }
+  });
+});
+
 describe("automation completion respects concurrent owner changes", () => {
   it.each(["pause", "reschedule", "delete", "unchanged"] as const)("handles %s during an active run", async (change) => {
     await inAgent(async (agent) => {
