@@ -36,7 +36,7 @@ describe("configuration generation", () => {
     expect(() => resourceNames("../x")).toThrow();
   });
 
-  it("agent Worker is private, has AI, a SQLite DO and append-only migrations", () => {
+  it("single Worker serves assets and has AI, a SQLite DO and append-only migrations", () => {
     const cfg = stripJsonc(toJsonc(generateAgentConfig({ workerName: "w", installationId: "abcd1234", version: "1", timezone: "Europe/Paris", agentName: "Ada" })));
     expect(cfg.workers_dev).toBe(true);
     expect(cfg.assets).toEqual({ directory: "../web/dist", not_found_handling: "single-page-application", run_worker_first: ["/api/*"] });
@@ -54,10 +54,7 @@ describe("configuration generation", () => {
     expect(dev.workers_dev).toBe(false);
   });
 
-  it("Pages config binds the private Worker", () => {
-    const cfg = stripJsonc(toJsonc(generatePagesConfig({ pagesProjectName: "p", workerName: "w" })));
-    expect(cfg).toMatchObject({ name: "p", pages_build_output_dir: "./dist", services: [{ binding: "AGENT", service: "w" }] });
-  });
+
 });
 
 describe("manifest", () => {
@@ -139,7 +136,7 @@ describe("post-deploy verification", () => {
   it("flags a backend that accepts anonymous private requests", async () => {
     const open = (async (url: string) =>
       new URL(url).pathname === "/api/tasks" ? Response.json({ tasks: [] }) : fakeSite()(url)) as typeof fetch;
-    const checks = await runChecks("https://x.pages.dev", open);
+    const checks = await runChecks("https://x.workers.dev", open);
     expect(checks.find((c) => c.name.includes("anonymous"))?.ok).toBe(false);
   });
 });
