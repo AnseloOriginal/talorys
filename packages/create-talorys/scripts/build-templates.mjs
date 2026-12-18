@@ -1,11 +1,9 @@
 // Builds the deployable artifacts shipped inside the npm package:
-//   templates/agent/worker.js        prebundled private agent Worker
-//   templates/web/dist/**            static frontend
-//   templates/web/functions/**       Pages Function (service-binding proxy)
+//   templates/agent/worker.js        prebundled agent Worker
+//   templates/web/dist/**            static frontend served by Worker assets
 //   templates/version.json
-// The owner's machine therefore needs no build toolchain: only the bundled Wrangler.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +20,6 @@ if (appVersion !== pkg.version) {
 
 const run = (cmd, args, cwd = root, shell = false) =>
   execFileSync(cmd, args, { cwd, stdio: "inherit", shell, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-// Windows refuses to spawn npm.cmd without a shell (Node's CVE-2024-27980 fix): run npm's JS entry with node instead.
 const npm = (args) =>
   process.env.npm_execpath ? run(process.execPath, [process.env.npm_execpath, ...args]) : run("npm", args, root, process.platform === "win32");
 
@@ -35,16 +32,14 @@ run(process.execPath, [join(root, "node_modules/wrangler/bin/wrangler.js"), "dep
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, "agent"), { recursive: true });
-mkdirSync(join(out, "web/functions/api"), { recursive: true });
+mkdirSync(join(out, "web"), { recursive: true });
 cpSync(join(bundleDir, "index.js"), join(out, "agent/worker.js"));
 const extra = readdirSync(bundleDir).filter((f) => !["index.js", "index.js.map", "README.md"].includes(f));
 if (extra.length) throw new Error(`Unexpected additional Worker modules: ${extra.join(", ")}`);
 rmSync(bundleDir, { recursive: true, force: true });
 cpSync(join(root, "apps/web/dist"), join(out, "web/dist"), { recursive: true });
-cpSync(join(root, "apps/web/functions/api/[[path]].ts"), join(out, "web/functions/api/[[path]].ts"));
 writeFileSync(join(out, "version.json"), `${JSON.stringify({ version: pkg.version, built_at: new Date().toISOString() }, null, 2)}\n`);
 
-// Safety net: no secrets or local dev values may ever ship in the package.
 const forbidden = [/pbkdf2-sha256\$\d+\$/, /TALORYS_ENV\s*=\s*development/, /talorys-dev-password/];
 function scan(dir) {
   for (const entry of readdirSync(dir)) {
