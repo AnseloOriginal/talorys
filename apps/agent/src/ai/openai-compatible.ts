@@ -139,11 +139,40 @@ export class OpenAICompatibleProvider implements AIProvider {
       stream: false,
     }, req.signal);
     const result = await response.json() as {
-      choices?: Array<{ message?: { content?: unknown } }>;
+      choices?: Array<{
+        finish_reason?: unknown;
+        message?: {
+          content?: unknown;
+          refusal?: unknown;
+          reasoning_content?: unknown;
+        };
+      }>;
       usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
     };
-    const raw = result.choices?.[0]?.message?.content;
-    const text = typeof raw === "string" ? raw : "";
+    const choice = result.choices?.[0];
+    const message = choice?.message;
+    const raw = message?.content;
+    // Some OpenAI-compatible gateways return multimodal content as text-part arrays.
+    const text = typeof raw === "string"
+      ? raw
+      : Array.isArray(raw)
+        ? raw.map((part) => {
+            if (!part || typeof part !== "object") return "";
+            const item = part as { type?: unknown; text?: unknown };
+            return item.type === "text" && typeof item.text === "string" ? item.text : "";
+          }).join("")
+        : "";
+    if (!text.trim()) {
+      const messageKeys = message && typeof message === "object" ? Object.keys(message).join(",") : "missing";
+      const finishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason : "unknown";
+      const contentType = raw === null ? "null" : Array.isArray(raw) ? "array" : typeof raw;
+      const refusal = typeof message?.refusal === "string" ? message.refusal.slice(0, 160) : "";
+      const reasoningLength = typeof message?.reasoning_content === "string" ? message.reasoning_content.length : 0;
+      const completionTokens = typeof result.usage?.completion_tokens === "number" ? result.usage.completion_tokens : "unknown";
+      throw new Error(
+        `The ${this.id} model "${this.model}" returned no message text (finish_reason=${finishReason}, content_type=${contentType}, completion_tokens=${completionTokens}, reasoning_chars=${reasoningLength}, message_fields=${messageKeys}${refusal ? `, refusal=${refusal}` : ""}).`,
+      );
+    }
     return {
       text,
       usage: usageFrom(this.model, result.usage?.prompt_tokens, result.usage?.completion_tokens, input, text),
