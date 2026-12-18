@@ -403,6 +403,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
     if (existing?.id && existing.id !== schedule.id) return;
     this.services.settings.delete(WEEKLY_REPORT_KEY);
+    if (!this.services.settings.get().weeklyReport.enabled) return;
     try {
       const timezone = this.services.settings.get().timezone;
       const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
