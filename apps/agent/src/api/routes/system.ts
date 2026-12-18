@@ -56,6 +56,9 @@ systemRoutes.patch("/settings", async (c) => {
   }
   const settings = s.settings.update(patch);
   if (settings.timezone !== before.timezone) await s.automations.rearmAll();
+  if (JSON.stringify(settings.workSchedule) !== JSON.stringify(before.workSchedule) || settings.timezone !== before.timezone) {
+    await c.env.agent.refreshDailyPlannerSchedule();
+  }
   if (settings.demoMode !== before.demoMode) {
     s.activity.record("settings.demo_mode", settings.demoMode ? "Demo mode enabled (mock AI)" : "Demo mode disabled");
   }
