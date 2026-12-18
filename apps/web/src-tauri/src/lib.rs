@@ -61,6 +61,7 @@ fn desktop_request_builder(
 
     let client = Client::builder()
         .timeout(Duration::from_secs(180))
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|error| format!("Could not initialize network client: {error}"))?;
 
