@@ -250,6 +250,15 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     this.services.settings.setJson(ACTIVITY_HOURLY_KEY, { id: scheduled.id });
   }
 
+  async refreshDailyPlannerSchedule(): Promise<void> {
+    const existing = this.services.settings.getJson<{ id: string }>(DAILY_PLAN_KEY);
+    if (existing?.id) {
+      try { await this.cancelSchedule(existing.id); } catch { /* Already fired or removed. */ }
+    }
+    this.services.settings.delete(DAILY_PLAN_KEY);
+    await this.ensureDailyPlannerSchedule();
+  }
+
   /** Keep the daily plan generation aligned to the owner's local working schedule. */
   async ensureDailyPlannerSchedule(): Promise<void> {
     const settings = this.services.settings.get();
