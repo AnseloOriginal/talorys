@@ -20,15 +20,6 @@ interface ActivityWatchBatch {
   error: string | null;
 }
 
-declare global {
-  interface Window {
-    __TAURI__?: {
-      core?: {
-        invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
-      };
-    };
-  }
-}
 
 /**
  * Quiet desktop-only collector. Raw ActivityWatch records stay local until the authenticated
