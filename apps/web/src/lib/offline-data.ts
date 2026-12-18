@@ -266,10 +266,8 @@ async function localEntityRead<T>(path: string): Promise<T | undefined> {
         return undefined;
       }
       const tasks = await listEntities<Task>("task");
-      const milestones = (await listEntities<Milestone>("milestone")).filter((milestone) => milestone.project_id === project.id);
       return {
         project,
-        milestones,
         task_counts: {
           open: tasks.filter((task) => task.project_id === project.id && task.status !== "done").length,
           completed: tasks.filter((task) => task.project_id === project.id && task.status === "done").length,
@@ -359,6 +357,15 @@ export async function localMutation(
     const previous = await getEntity(entity, id);
     if (!previous && isOnline()) return { handled: false };
     const mutationIds: string[] = [];
+    if (entity === "milestone") {
+      const tasks = await listEntities<Task>("task");
+      for (const task of tasks) {
+        if (task.milestone_id === id) {
+          const mutation = await queueEntityMutation("task", task.id, "upsert", { ...task, milestone_id: null, updated_at: updatedAt });
+          mutationIds.push(mutation.mutation_id);
+        }
+      }
+    }
     if (entity === "project") {
       const milestones = await listEntities<Milestone>("milestone");
       for (const milestone of milestones) {
