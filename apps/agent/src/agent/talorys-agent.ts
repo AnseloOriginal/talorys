@@ -390,6 +390,44 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     }
   }
 
+  async runWeeklyReport(_payload: WeeklyReportPayload, schedule: { id: string }): Promise<void> {
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (existing?.id && existing.id !== schedule.id) return;
+    this.services.settings.delete(WEEKLY_REPORT_KEY);
+    try {
+      const timezone = this.services.settings.get().timezone;
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+      const endDate = value("year") + "-" + value("month") + "-" + value("day");
+      const endUtc = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")));
+      const startDate = new Date(endUtc - 7 * 86400000).toISOString().slice(0, 10);
+      const from = parseLocalDateTime(startDate + "T00:00", timezone);
+      const to = parseLocalDateTime(endDate + "T00:00", timezone);
+      if (!from || !to) throw new Error("Could not calculate the weekly report date range.");
+      const s = this.services;
+      const report = s.activityRecords.report(from, to, s.tasks.list({ status: "all", limit: 500 }));
+      const hours = (seconds: number) => (seconds / 3600).toFixed(1) + "h";
+      const topProject = report.by_project[0];
+      const body = [
+        "Your weekly summary (" + startDate + " to " + endDate + "):",
+        report.tasks_completed + " task(s) completed.",
+        hours(report.total_active_seconds) + " active computer time; " + hours(report.matched_seconds) + " matched to projects.",
+        hours(report.unallocated_seconds) + " remains unallocated.",
+        report.overdue_open_tasks + " overdue open task(s).",
+        topProject ? "Most active project: " + topProject.project_name + " (" + hours(topProject.seconds) + ")." : "No project activity was matched this week.",
+        "Open Productivity reports for the detailed breakdown.",
+      ].join("\n");
+      s.notifications.create({ title: "Weekly productivity summary", body });
+      s.activity.record("planning.weekly_report_generated", "Generated weekly productivity summary for " + startDate + " to " + endDate);
+      this.refreshUnread();
+    } catch (error) {
+      console.error("Scheduled weekly report failed", error);
+      this.services.activity.record("planning.weekly_report_failed", error instanceof Error ? error.message.slice(0, 200) : "Unknown error");
+    } finally {
+      await this.ensureWeeklyReportSchedule();
+    }
+  }
+
   async runActivityCategorizer(payload: ActivityCategorizerPayload, schedule: { id: string }): Promise<void> {
     const key = payload.reason === "hourly" ? ACTIVITY_HOURLY_KEY : ACTIVITY_DEBOUNCE_KEY;
     const current = this.services.settings.getJson<{ id: string }>(key);
