@@ -307,6 +307,19 @@ export interface ProductivityReport {
   pending_events: number;
 }
 
+export const productivityReportQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+}).refine((range) => Date.parse(range.to) > Date.parse(range.from), {
+  message: "Report end must be after its start.",
+});
+export const activityAssignmentSchema = z.object({
+  project_id: id.nullable().optional().default(null),
+  milestone_id: id.nullable().optional().default(null),
+  task_id: id.nullable().optional().default(null),
+});
+
+
 export interface SessionInfo {
   id: string;
   created_at: string;
