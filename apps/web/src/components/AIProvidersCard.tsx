@@ -37,7 +37,7 @@ function CapabilityRoute({
   onSave: (route: AIProviderRoute) => void;
 }) {
   const [draft, setDraft] = useState<AIProviderRoute>(current);
-  const [fallbackProvider, setFallbackProvider] = useState<"groq" | "gemini" | "">(
+  const [fallbackProvider, setFallbackProvider] = useState<ProviderId | "">(
     current.fallback[0]?.provider ?? "",
   );
   const [fallbackModel, setFallbackModel] = useState(current.fallback[0]?.model ?? "");
@@ -86,8 +86,9 @@ function CapabilityRoute({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1.5 text-xs text-fg-muted">
           Fallback provider
-          <Select value={fallbackProvider} onChange={(e) => setFallbackProvider(e.target.value as "groq" | "gemini" | "")}>
+          <Select value={fallbackProvider} onChange={(e) => setFallbackProvider(e.target.value as ProviderId | "")}>
             <option value="">No fallback</option>
+            <option value="workers-ai">Cloudflare Workers AI</option>
             <option value="groq">Groq</option>
             <option value="gemini">Google Gemini</option>
           </Select>
