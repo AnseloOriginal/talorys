@@ -38,6 +38,9 @@ export function ActivityWatchCollector() {
       if (disposed || running) return;
       running = true;
       try {
+        // Check consent every poll so disabling collection takes effect in open desktop sessions.
+        const settings = await api<{ settings: { activityWatch: { enabled: boolean } } }>("/settings");
+        if (!settings.settings.activityWatch.enabled) return;
         const cursor = await getMeta<Record<string, number>>(cursorKey) ?? {};
         const batch = await invoke<ActivityWatchBatch>("activitywatch_collect", { afterEventIds: cursor });
         if (disposed || !batch.available) return;
