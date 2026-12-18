@@ -11,6 +11,13 @@ interface ActivityResponse {
   pending: number;
 }
 
+interface CategorizationResponse {
+  processed: number;
+  matched: number;
+  unallocated: number;
+  skipped?: string;
+}
+
 function dayString(date: Date, timezone: string): string {
   const parts = getZonedParts(date, timezone);
   return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
@@ -66,6 +73,9 @@ export default function ReportsPage() {
   });
 
   const [assignments, setAssignments] = useState<Record<string, { project_id: string; task_id: string }>>({});
+  const [categorizing, setCategorizing] = useState(false);
+  const [categorizationMessage, setCategorizationMessage] = useState<string | null>(null);
+  const [categorizationError, setCategorizationError] = useState<string | null>(null);
   const assign = async (event: ProductivityActivityEvent) => {
     const selected = assignments[event.id] ?? { project_id: "", task_id: "" };
     await api(`/productivity/activity/${event.id}`, {
@@ -87,9 +97,30 @@ export default function ReportsPage() {
     await queryClient.invalidateQueries({ queryKey: ["productivity-report"] });
   };
   const categorize = async () => {
-    await api("/productivity/activity/categorize", { method: "POST" });
-    await queryClient.invalidateQueries({ queryKey: ["activity-unallocated"] });
-    await queryClient.invalidateQueries({ queryKey: ["productivity-report"] });
+    if (categorizing) return;
+    setCategorizing(true);
+    setCategorizationMessage(null);
+    setCategorizationError(null);
+    try {
+      const result = await api<CategorizationResponse>("/productivity/activity/categorize", { method: "POST" });
+      if (result.skipped) {
+        setCategorizationMessage(`Categorization skipped: ${result.skipped}.`);
+      } else if (result.processed === 0) {
+        setCategorizationMessage("There are no pending activity records to categorize.");
+      } else {
+        setCategorizationMessage(
+          `Processed ${result.processed} record(s): ${result.matched} matched and ${result.unallocated} left unallocated.`,
+        );
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["activity-unallocated"] }),
+        queryClient.invalidateQueries({ queryKey: ["productivity-report"] }),
+      ]);
+    } catch (error) {
+      setCategorizationError(error instanceof Error ? error.message : "Categorization failed. Please try again.");
+    } finally {
+      setCategorizing(false);
+    }
   };
 
   const activeProjects = useMemo(() => (projects.data ?? []).filter((project) => project.status === "active"), [projects.data]);
@@ -246,10 +277,12 @@ export default function ReportsPage() {
             <h2 className="text-sm font-semibold">Unallocated activity</h2>
             <p className="mt-0.5 text-xs text-fg-muted">{unallocated.data?.pending ?? 0} waiting for categorization · review records without confident matches.</p>
           </div>
-          <Button size="sm" variant="outline" onClick={() => void categorize()} disabled={!unallocatedEvents.length}>
-            <Activity className="h-4 w-4" /> Categorize now
+          <Button size="sm" variant="outline" onClick={() => void categorize()} disabled={categorizing || (unallocated.data?.pending ?? 0) === 0} loading={categorizing}>
+            <Activity className="h-4 w-4" /> {categorizing ? "Categorizing…" : "Categorize now"}
           </Button>
         </div>
+        {categorizationMessage ? <p role="status" className="border-b border-border px-4 py-3 text-sm text-fg-muted">{categorizationMessage}</p> : null}
+        {categorizationError ? <div role="alert" className="border-b border-border px-4 py-3 text-sm text-danger">{categorizationError}</div> : null}
         {unallocated.error ? <div className="p-4"><ErrorNotice error={unallocated.error} onRetry={() => void unallocated.refetch()} /></div> : unallocated.isLoading ? (
           <div className="flex justify-center p-8"><Spinner /></div>
         ) : !unallocatedEvents.length ? (
