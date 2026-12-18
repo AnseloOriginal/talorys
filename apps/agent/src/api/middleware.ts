@@ -30,9 +30,9 @@ function allowedOrigins(c: Context<AppEnv>): Set<string> {
 
 /**
  * CSRF defence in depth for state-changing requests:
- *  1. SameSite=Strict session cookie (set at login),
- *  2. a custom request header that cross-site forms cannot send without a CORS preflight (never granted),
- *  3. Origin / Sec-Fetch-Site verification.
+ *  1. SameSite=Strict session cookie for browsers (desktop uses an explicit native client header),
+ *  2. a custom request header that cross-site forms cannot send without a CORS preflight,
+ *  3. Origin / Sec-Fetch-Site verification when those browser headers are present.
  */
 export const csrfProtection: MiddlewareHandler<AppEnv> = async (c, next) => {
   // Set only after `remoteAuth` validated a token; a header alone never skips this check.
