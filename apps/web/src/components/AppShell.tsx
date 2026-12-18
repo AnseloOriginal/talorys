@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Bell, Brain, CalendarClock, CheckSquare, House, LogOut, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook } from "lucide-react";
+import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
 import { NotificationCenter } from "./NotificationCenter";
@@ -216,11 +216,17 @@ function SyncStatus({ compact = false }: { compact?: boolean }) {
       aria-live="polite"
       title={label}
       className={cn(
-        "rounded-full border border-border px-2 py-1 text-[10px] font-medium text-fg-muted",
-        compact ? "max-w-24 truncate md:hidden" : "hidden max-w-48 truncate text-xs md:inline-flex",
+        "inline-flex items-center gap-1.5 rounded-full border px-2 py-1 text-[10px] font-medium",
+        !online
+          ? "border-warning/30 bg-warning-soft text-warning"
+          : pending
+            ? "border-border bg-surface text-fg-muted"
+            : "border-border text-fg-muted",
+        compact ? "max-w-28 truncate md:hidden" : "hidden max-w-48 truncate text-xs md:inline-flex",
       )}
     >
-      {label}
+      {!online ? <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden /> : pending ? <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden /> : snapshotLoaded ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> : null}
+      <span className="truncate">{label}</span>
     </span>
   );
 }
