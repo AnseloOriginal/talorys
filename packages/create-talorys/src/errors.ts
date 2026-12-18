@@ -48,7 +48,7 @@ export function explainWranglerFailure(action: string, stderr: string): CliError
   if (text.includes("not logged in") || text.includes("[code: 10000]") || text.includes("authentication error")) {
     return new CliError(
       `${action} failed: Cloudflare rejected the credentials.`,
-      "Run the installer again to re-authenticate, or check that your account role can edit Workers and Pages.",
+      "Run the installer again to re-authenticate, or check that your account role can edit Workers.",
       details,
     );
   }
