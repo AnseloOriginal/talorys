@@ -78,7 +78,7 @@ The Worker applies mutations in deterministic client-timestamp order with idempo
 
 ## Known limitations
 
-- Cancelling a chat turn stops delivering further events to the UI, but does not currently abort the native HTTP request itself.
-- Cancelling a chat turn stops delivering further events to the UI, but does not currently abort the native HTTP request itself.
+- Native chat cancellation signals the Rust request registry, which drops the in-flight HTTP response stream.
+- AbortSignals for ordinary JSON queries are not yet forwarded to the native HTTP command; those requests have a 180-second timeout.
 - Desktop session tokens are held in IndexedDB, not Windows Credential Manager.
 - Offline data cannot discover server-side revocation until reconnecting.
