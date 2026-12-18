@@ -52,23 +52,78 @@ async function toApiError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, message, body.error?.details, body.error?.reason);
 }
 
+declare global {
+  interface Window {
+    __TAURI__?: {
+      core?: {
+        invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+      };
+    };
+  }
+}
+
+interface DesktopApiResponse {
+  status: number;
+  body: string;
+}
+
+function isDesktopRuntime(): boolean {
+  return typeof window !== "undefined" && typeof window.__TAURI__?.core?.invoke === "function";
+}
+
+function desktopApiBaseUrl(): string {
+  return import.meta.env.VITE_TALORYS_API_URL || "https://talorys.anselgames2021.workers.dev";
+}
+
+async function desktopRequest(path: string, method: string, body?: unknown): Promise<Response> {
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
+  const token = await getMeta<string>("desktop-session-token");
+  try {
+    const result = await invoke<DesktopApiResponse>("desktop_api_request", {
+      baseUrl: desktopApiBaseUrl(),
+      path: `/api${path}`,
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      token,
+    });
+    return new Response(result.body, {
+      status: result.status,
+      headers: { "content-type": "application/json" },
+    });
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 async function request<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method: init.method ?? "GET",
-    credentials: "same-origin",
-    headers: {
-      [CSRF_HEADER]: "1",
-      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
-    },
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    signal: init.signal,
-  }).catch(rethrowNetworkFailure);
+  const method = init.method ?? "GET";
+  const desktop = isDesktopRuntime();
+  const requestPath = desktop && path === "/auth/login" ? "/auth/desktop-login" : path;
+  const res = desktop
+    ? await desktopRequest(requestPath, method, init.body)
+    : await fetch(`/api${path}`, {
+        method,
+        credentials: "same-origin",
+        headers: {
+          [CSRF_HEADER]: "1",
+          ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+        },
+        body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+        signal: init.signal,
+      }).catch(rethrowNetworkFailure);
   if (!res.ok) {
     const error = await toApiError(res);
     if (res.status === 401 && !path.startsWith("/auth/")) for (const fn of unauthorizedListeners) fn();
     throw error;
   }
-  return (await res.json()) as T;
+  const result = (await res.json()) as T & { token?: string };
+  if (desktop && method === "POST" && path === "/auth/login") {
+    if (!result.token) throw new ApiError(500, "INTERNAL_ERROR", "Desktop login did not return a session token.");
+    await setMeta("desktop-session-token", result.token);
+    delete result.token;
+  }
+  return result as T;
 }
 
 let flushing = false;
@@ -118,8 +173,6 @@ function isValidOfflineSession(session: OfflineSession | undefined): session is 
 /** JSON API call with a persistent read cache and an offline write queue for core work data. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
-
   if (method !== "GET" && localStoreAvailable()) {
     const local = await localMutation(path, method, init.body);
     if (local.handled) {
@@ -163,8 +216,25 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
         expires_at: (result as { expires_at?: string }).expires_at,
       });
     }
+    if (method === "GET" && path === "/auth/session" && (result as { authenticated?: boolean }).authenticated && localStoreAvailable()) {
+      // Bootstrap the local task/note/project copy on the first successful online session.
+      // Flush queued offline edits before replacing local entities with a server snapshot.
+      if (!(await getMeta<boolean>("snapshot-loaded"))) {
+        try {
+          if ((await pendingMutations()).length > 0) await flushOutbox();
+          if (!(await getMeta<boolean>("snapshot-loaded"))) {
+            const snapshot = await request("/sync/snapshot");
+            await cacheApiResponse("/sync/snapshot", snapshot);
+          }
+        } catch (error) {
+          console.error("Could not bootstrap the offline snapshot. It will be retried next time.", error);
+        }
+      }
+    }
+    if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
     return result;
   } catch (error) {
+    if (method === "POST" && path === "/auth/logout" && localStoreAvailable()) await clearLocalData();
     if (method === "GET" && error instanceof NetworkError) {
       if (path === "/auth/session") {
         const cachedSession = await getMeta<OfflineSession>("offline-session");
