@@ -84,7 +84,11 @@ chatRoutes.post("/chat", async (c) => {
     let conversationId: string | undefined = input.conversation_id;
     try {
       await writer.write(encoder.encode(`: stream open\n\n`));
-      for await (const event of agent.runner().chat({
+      const capability = /\\b(plan|planning|organize|break down|milestone|project plan)\\b/i.test(input.message)
+        ? "project_planning"
+        : "chat";
+      const runner = await agent.runner(capability);
+      for await (const event of runner.chat({
         conversationId: input.conversation_id,
         message: input.message,
         retry: input.retry,
