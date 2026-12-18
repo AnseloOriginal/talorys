@@ -6,7 +6,7 @@ import { COMPATIBILITY_DATE, detectTimezone, generateInstallationId, type Resour
 import { type Manifest, markStep, readManifest, writeManifest } from "./manifest";
 import { checkNodeVersion, detectGlobalClis } from "./requirements";
 import { assertSafeTarget, readTemplateInfo, scaffoldProject, templatesDir } from "./scaffold";
-import { buildOwnerSecrets, EVENT_SECRET, generatePushKeys, generateSessionSecret, MCP_SECRET, PASSWORD_SECRET, PUSH_SECRETS, REQUIRED_SECRETS, SESSION_SECRET, validatePassword } from "./secrets";
+import { buildOwnerSecrets, EVENT_SECRET, generatePushKeys, generateSessionSecret, MCP_SECRET, AI_PROVIDER_SECRET, PASSWORD_SECRET, PUSH_SECRETS, REQUIRED_SECRETS, SESSION_SECRET, validatePassword } from "./secrets";
 import type { Ui } from "./ui";
 import { type FetchLike, type CheckResult, verifyDeployment } from "./verify";
 import type { CloudflareAccount, Wrangler, WhoAmI } from "./wrangler";
@@ -209,6 +209,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
   const needsMcpKey = !existingSecrets.includes(MCP_SECRET);
   // Likewise the Event credential key: replacing it would make stored GitHub webhook signing secrets unreadable.
   const needsEventKey = !existingSecrets.includes(EVENT_SECRET);
+  const needsAIProviderKey = !existingSecrets.includes(AI_PROVIDER_SECRET);
   const password = missingSecrets.includes(PASSWORD_SECRET) ? await askPassword(ui, opts.password) : null;
 
   if (!opts.yes && ui.interactive) {
@@ -292,6 +293,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
       ...pushKeys,
       ...(needsMcpKey ? { [MCP_SECRET]: generateSessionSecret() } : {}),
       ...(needsEventKey ? { [EVENT_SECRET]: generateSessionSecret() } : {}),
+      ...(needsAIProviderKey ? { [AI_PROVIDER_SECRET]: generateSessionSecret() } : {}),
     };
     if (missingSecrets.length > 0) {
       await ui.step("Configuring authentication", async () => {
@@ -301,9 +303,9 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
       }, () => "Authentication configured (password hashed locally; secrets stored as Cloudflare secrets)");
     } else {
       ui.success("Authentication already configured — owner password unchanged");
-      if (needsPushKeys || needsMcpKey || needsEventKey) {
+      if (needsPushKeys || needsMcpKey || needsEventKey || needsAIProviderKey) {
         await ui.step("Adding new keys", () => wrangler.putSecrets(names.workerName, extraSecrets),
-          () => `${[needsPushKeys && "Push notification keys", needsMcpKey && "MCP credential key", needsEventKey && "Event signing-secret key"].filter(Boolean).join(", ")} created (stored as Cloudflare secrets)`);
+          () => `${[needsPushKeys && "Push notification keys", needsMcpKey && "MCP credential key", needsEventKey && "Event signing-secret key", needsAIProviderKey && "AI provider credential key"].filter(Boolean).join(", ")} created (stored as Cloudflare secrets)`);
       }
     }
     manifest = markStep(dir, manifest, "secrets");
