@@ -302,7 +302,11 @@ export interface ProductivityReport {
   unallocated_seconds: number;
   idle_seconds: number;
   by_project: Array<{ project_id: string | null; project_name: string; seconds: number; tasks: number }>;
+  by_milestone: Array<{ milestone_id: string; milestone_name: string; project_name: string; seconds: number; tasks: number }>;
+  by_task: Array<{ task_id: string; task_title: string; project_name: string; seconds: number }>;
   by_application: Array<{ application: string; seconds: number }>;
+  tasks_completed: number;
+  overdue_open_tasks: number;
   estimate_accuracy: Array<{ task_id: string; task_title: string; estimated_minutes: number; actual_minutes: number }>;
   pending_events: number;
 }
