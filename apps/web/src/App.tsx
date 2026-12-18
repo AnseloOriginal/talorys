@@ -8,6 +8,7 @@ import { Spinner, ErrorNotice } from "./components/ui";
 import { Logo } from "./components/Logo";
 import { useI18n } from "./lib/i18n";
 import { OfflineSyncControl } from "./components/OfflineSyncControl";
+import { ActivityWatchCollector } from "./components/ActivityWatchCollector";
 
 const TodayPage = lazy(() => import("./pages/TodayPage"));
 const MemoryPage = lazy(() => import("./pages/MemoryPage"));
@@ -59,6 +60,7 @@ export function App() {
         </Route>
       </Routes>
       <OfflineSyncControl />
+      <ActivityWatchCollector />
     </>
   );
 }
