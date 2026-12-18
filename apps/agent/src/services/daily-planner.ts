@@ -102,7 +102,7 @@ export class DailyPlanningService {
   recordFeedback(date: string, taskId: string, outcome: "accepted" | "deferred"): Record<string, "accepted" | "deferred"> {
     if (!localDateValid(date)) throw new ValidationError("Use a real local date in YYYY-MM-DD format.");
     const plan = this.get(date);
-    if (!plan || !plan.items.some((item) => item.task_id === taskId)) {
+    if (!plan || (!plan.items.some((item) => item.task_id === taskId) && !plan.overflow.some((item) => item.task_id === taskId))) {
       throw new ValidationError("Feedback can only be recorded for a task in the saved plan.");
     }
     const timestamp = now();
