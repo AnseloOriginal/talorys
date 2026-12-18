@@ -517,7 +517,7 @@ export const aiProviderRouteSchema = z.object({
   retries: z.number().int().min(0).max(5).default(2),
   retryDelayMs: z.number().int().min(100).max(10_000).default(750),
   fallback: z.array(z.object({
-    provider: z.enum(["groq", "gemini"]),
+    provider: z.enum(AI_PROVIDER_IDS),
     model: shortText(160),
   })).max(2).default([]),
 });
