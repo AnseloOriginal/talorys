@@ -24,7 +24,7 @@ Desktop:
 The desktop build defaults to the current deployment:
 `https://talorys.anselgames2021.workers.dev`
 
-To build the desktop client for another Talorys deployment, set `VITE_TALORYS_API_URL` to that deployment's origin before running `npm run tauri:build`. Do not include an `/api` suffix or path.
+To build the desktop client for another Talorys deployment, set `TALORYS_API_URL` to that deployment's bare origin before running `npm run tauri:build`. Do not include an `/api` suffix or any path. The URL is compiled into the native bridge.
 
 ## Desktop authentication
 
