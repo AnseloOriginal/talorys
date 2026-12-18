@@ -129,10 +129,10 @@ export default function PlannerPage() {
                         </div>
                         {item.rationale && <p className="mt-2 text-xs leading-5 text-fg-muted">{item.rationale}</p>}
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <Button size="sm" variant={data.feedback?.[item.task_id] === "accepted" ? "primary" : "outline"} disabled={feedback.isPending || data.feedback?.[item.task_id] === "accepted"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "accepted" })}>
+                          <Button size="sm" variant={data.feedback?.[item.task_id] === "accepted" ? "primary" : "outline"} disabled={feedback.isPending || generate.isPending || data.feedback?.[item.task_id] === "accepted"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "accepted" })}>
                             <ThumbsUp className="h-3.5 w-3.5" /> Useful
                           </Button>
-                          <Button size="sm" variant={data.feedback?.[item.task_id] === "deferred" ? "primary" : "outline"} disabled={feedback.isPending || data.feedback?.[item.task_id] === "deferred"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "deferred" })}>
+                          <Button size="sm" variant={data.feedback?.[item.task_id] === "deferred" ? "primary" : "outline"} disabled={feedback.isPending || generate.isPending || data.feedback?.[item.task_id] === "deferred"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "deferred" })}>
                             <ThumbsDown className="h-3.5 w-3.5" /> Not today
                           </Button>
                         </div>
@@ -154,6 +154,11 @@ export default function PlannerPage() {
                     <li key={item.task_id} className="px-4 py-3">
                       <p className="text-sm font-medium">{item.title}</p>
                       <p className="mt-1 text-xs text-fg-muted">{formatMinutes(item.estimated_minutes)} · {item.reason}</p>
+                      {data.feedback?.[item.task_id] === "deferred" && (
+                        <Button size="sm" variant="outline" className="mt-2" disabled={feedback.isPending || generate.isPending} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "accepted" })}>
+                          Keep in plan
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
