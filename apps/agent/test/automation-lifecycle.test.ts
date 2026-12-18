@@ -29,6 +29,23 @@ describe("protected system automations", () => {
   });
 });
 
+describe("weekly productivity report automation", () => {
+  it("schedules the configured weekly notification and cancels it when disabled", async () => {
+    await inAgent(async (agent) => {
+      const s = agent.services;
+      s.settings.update({ weeklyReport: { enabled: true, day: "mon", time: "08:00" } });
+      await agent.ensureWeeklyReportSchedule();
+      const scheduled = s.settings.getJson<{ id: string }>("system.weekly-report");
+      expect(scheduled?.id).toBeTruthy();
+      await agent.runWeeklyReport({ reason: "scheduled" }, { id: scheduled!.id });
+      expect(s.notifications.list().some((item) => item.title === "Weekly productivity summary")).toBe(true);
+      s.settings.update({ weeklyReport: { enabled: false } });
+      await agent.ensureWeeklyReportSchedule();
+      expect(s.settings.getJson("system.weekly-report")).toBeNull();
+    });
+  });
+});
+
 describe("automation completion respects concurrent owner changes", () => {
   it.each(["pause", "reschedule", "delete", "unchanged"] as const)("handles %s during an active run", async (change) => {
     await inAgent(async (agent) => {
