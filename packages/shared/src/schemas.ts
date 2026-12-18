@@ -252,6 +252,61 @@ export interface Notification {
   created_at: string;
 }
 
+export const activityWatchEventSchema = z.object({
+  bucket_id: shortText(250),
+  bucket_client: z.string().max(120).default(""),
+  bucket_type: z.string().max(120).default(""),
+  event_id: shortText(100),
+  timestamp: isoDate,
+  duration: z.number().finite().min(0).max(86_400),
+  data: z.record(z.string(), z.unknown()),
+});
+export const activityWatchIngestSchema = z.object({
+  events: z.array(activityWatchEventSchema).min(1).max(500),
+});
+export type ActivityWatchEventInput = z.infer<typeof activityWatchEventSchema>;
+
+export const ACTIVITY_CLASSIFICATION_STATUSES = ["pending", "matched", "unallocated", "ignored"] as const;
+export type ActivityClassificationStatus = (typeof ACTIVITY_CLASSIFICATION_STATUSES)[number];
+
+export interface ProductivityActivityEvent {
+  id: string;
+  bucket_id: string;
+  bucket_client: string;
+  bucket_type: string;
+  event_id: string;
+  occurred_at: string;
+  duration_seconds: number;
+  application: string | null;
+  window_title: string | null;
+  browser_url: string | null;
+  is_idle: boolean;
+  classification_status: ActivityClassificationStatus;
+  project_id: string | null;
+  milestone_id: string | null;
+  task_id: string | null;
+  confidence: number | null;
+  rationale: string | null;
+  provider: string | null;
+  model: string | null;
+  categorized_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductivityReport {
+  from: string;
+  to: string;
+  total_active_seconds: number;
+  matched_seconds: number;
+  unallocated_seconds: number;
+  idle_seconds: number;
+  by_project: Array<{ project_id: string | null; project_name: string; seconds: number; tasks: number }>;
+  by_application: Array<{ application: string; seconds: number }>;
+  estimate_accuracy: Array<{ task_id: string; task_title: string; estimated_minutes: number; actual_minutes: number }>;
+  pending_events: number;
+}
+
 export interface SessionInfo {
   id: string;
   created_at: string;
