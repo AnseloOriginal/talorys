@@ -292,7 +292,7 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
         continue;
       }
       const child = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, childId);
-      const parent = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, parentId);
+      const parent = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, parentId);
       if (child && parent && child.project_id === parent.project_id && child.milestone_id === parent.milestone_id) {
         db.run(`UPDATE tal_tasks SET parent_task_id = ? WHERE id = ?`, parentId, childId);
       }
