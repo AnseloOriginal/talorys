@@ -151,7 +151,7 @@ function ProviderCredential({
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <Input type="password" autoComplete="new-password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={placeholder} aria-label={`${label} API key`} />
         <Button size="sm" disabled={apiKey.trim().length < 12} loading={save.isPending} onClick={() => save.mutate(undefined)}>Save key</Button>
-        {configured && <Button size="sm" color="danger" variant="outline" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remove</Button>}
+        {configured && <Button size="sm" variant="danger" loading={remove.isPending} onClick={() => remove.mutate(undefined)}>Remove</Button>}
       </div>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <Input value={testModel} onChange={(e) => setTestModel(e.target.value)} placeholder={testModelPlaceholder} aria-label={`${label} test model`} />
