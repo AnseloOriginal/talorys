@@ -125,28 +125,33 @@ test.describe("a page chunk that won't load", () => {
   });
 });
 
-test.describe("notes when saving fails", () => {
-  test("shows one status and backs off instead of retrying every second", async ({ page }) => {
+test.describe("notes when syncing fails", () => {
+  test("keeps the local save and queues it without retrying every second", async ({ page }) => {
     await login(page);
     await page.getByRole("link", { name: "Notes" }).click();
     await page.getByRole("button", { name: "New note" }).click();
     await expect(page.getByRole("textbox", { name: "Note title" })).toBeVisible();
 
     let attempts = 0;
-    await page.route("**/api/notes/*", async (route) => {
-      if (route.request().method() !== "PATCH") return route.continue();
+    await page.route("**/api/sync", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
       attempts++;
-      await new Promise((r) => setTimeout(r, 100));
-      await route.abort("failed").catch(() => {}); // Already released if the test has moved on.
+      await route.abort("failed").catch(() => {}); // The local write remains queued for a later sync.
     });
-    await page.getByRole("textbox", { name: "Note title" }).fill("Unsaved title");
-    await expect(page.getByText("Couldn't save")).toBeVisible();
+    await page.getByRole("textbox", { name: "Note title" }).fill("Locally saved title");
+    // Offline-first writes are successful once stored locally. A failed network
+    // sync must not tell the owner that their note was lost.
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.waitForTimeout(6000);
-    expect(attempts).toBeLessThanOrEqual(3); // 1s, then 2s and 4s apart; it was 6 or more before the backoff.
+    expect(attempts).toBeLessThanOrEqual(1); // No tight retry loop while the server is unreachable.
     await expect(page.getByRole("status").filter({ hasText: "Can't reach Talorys" })).toHaveCount(0);
 
-    // It recovers by itself on the next attempt, once the connection is back.
-    await page.unroute("**/api/notes/*");
-    await expect(page.getByText("Saved", { exact: true })).toBeVisible({ timeout: 20_000 });
+    // Once the connection is back, the queued write can be sent explicitly.
+    await page.unroute("**/api/sync");
+    const syncButton = page.getByRole("button", { name: /sync/i });
+    await expect(syncButton).toBeVisible();
+    await syncButton.click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(syncButton).toHaveCount(0);
   });
 });
