@@ -87,13 +87,12 @@ export class ActivityIntelligenceService {
     if (!candidates.length) return { processed: events.length, matched: 0, unallocated: 0 };
 
     const settings = this.settings.get();
+    const provider = await this.getProvider();
+    if (!provider) return { processed: 0, matched: 0, unallocated: 0, skipped: "No AI provider is available for activity categorization" };
     const reserved = reason === "hourly"
       ? this.usage.reserveScheduledAi(settings.limits)
       : this.usage.reserveAi(settings.limits);
     if (!reserved) return { processed: 0, matched: 0, unallocated: 0, skipped: "AI request budget exhausted" };
-
-    const provider = await this.getProvider();
-    if (!provider) return { processed: 0, matched: 0, unallocated: 0, skipped: "No AI provider is available for activity categorization" };
 
     const activeProjects = this.projects.list({ status: "active" });
     const projectLines = activeProjects.map((project) => {
