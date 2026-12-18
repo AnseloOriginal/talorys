@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { useI18n } from "../lib/i18n";
 import { flushOutbox } from "../lib/api";
-import { localStoreAvailable, pendingMutations } from "../lib/local-store";
+import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-store";
 import { useToast } from "../hooks/toast";
 
 export function OfflineSyncControl() {
@@ -10,6 +10,7 @@ export function OfflineSyncControl() {
   const toast = useToast();
   const [online, setOnline] = useState(typeof navigator === "undefined" || navigator.onLine);
   const [pending, setPending] = useState(0);
+  const [snapshotLoaded, setSnapshotLoaded] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -17,8 +18,14 @@ export function OfflineSyncControl() {
     const refresh = async () => {
       if (!localStoreAvailable()) return;
       try {
-        const records = await pendingMutations();
-        if (active) setPending(records.length);
+        const [records, loaded] = await Promise.all([
+          pendingMutations(),
+          getMeta<boolean>("snapshot-loaded"),
+        ]);
+        if (active) {
+          setPending(records.length);
+          setSnapshotLoaded(loaded === true);
+        }
       } catch (error) {
         console.error("Could not read local sync status.", error);
       }
@@ -52,7 +59,7 @@ export function OfflineSyncControl() {
     };
   }, []);
 
-  if (online && pending === 0) return null;
+  if (online && pending === 0 && snapshotLoaded) return null;
 
   if (!online) {
     return (
