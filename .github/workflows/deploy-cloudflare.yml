@@ -31,17 +31,24 @@ jobs:
       - name: Build frontend
         run: npm run build -w @talorys/web
 
-      - name: Deploy Worker and set runtime secrets
+      - name: Deploy standalone Worker
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4.171.0"
           workingDirectory: apps/agent
-          command: deploy -c wrangler.standalone.jsonc
-          secrets: |
-            OWNER_PASSWORD
-            SESSION_SECRET
+          command: deploy --config wrangler.standalone.jsonc
+
+      - name: Set production Worker secrets
+        working-directory: apps/agent
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OWNER_PASSWORD: ${{ secrets.TALORYS_OWNER_PASSWORD }}
           SESSION_SECRET: ${{ secrets.TALORYS_SESSION_SECRET }}
+        shell: bash
+        run: |
+          set +x
+          printf '%s' "$OWNER_PASSWORD" | npx --yes wrangler@4.171.0 secret put OWNER_PASSWORD --config wrangler.standalone.jsonc
+          printf '%s' "$SESSION_SECRET" | npx --yes wrangler@4.171.0 secret put SESSION_SECRET --config wrangler.standalone.jsonc
