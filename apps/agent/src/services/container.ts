@@ -114,6 +114,9 @@ export function createServices(
   const notes = new NoteRepository(db);
   const projects = new ProjectRepository(db);
   const memoryHistory = new MemoryHistoryService(db, memories, settings, usage, activity, memoryHooks);
+  const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
+  const activityRecords = new ActivityRepository(db);
+  const availability = new AvailabilityService(db, settings);
   const activityIntelligence = new ActivityIntelligenceService(
     activityRecords, tasks, projects, milestones, settings, usage, activity,
     eventHooks.activityProvider ?? (async () => null),
@@ -122,10 +125,6 @@ export function createServices(
     db, tasks, projects, milestones, availability, activityRecords, settings, usage, activity,
     eventHooks.dailyPlanningProvider ?? (async () => null),
   );
-
-  const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
-  const activityRecords = new ActivityRepository(db);
-  const availability = new AvailabilityService(db, settings);
   const eventSourcesRepo = new EventSourceRepository(db);
   const eventsRepo = new EventRepository(db);
   const eventRulesRepo = new EventRuleRepository(db);
