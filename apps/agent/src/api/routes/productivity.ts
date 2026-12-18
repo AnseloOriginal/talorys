@@ -39,6 +39,8 @@ productivityRoutes.delete("/productivity/activity", async (c) => {
 
 productivityRoutes.get("/productivity/activity/unallocated", (c) => {
   const s = c.env.agent.services;
+  const retentionDays = s.settings.get().activityWatch.retentionDays;
+  s.activityRecords.pruneBefore(new Date(Date.now() - retentionDays * 86_400_000).toISOString());
   return c.json({
     events: s.activityRecords.listUnallocated(250),
     pending: s.activityRecords.countPending(),
@@ -67,6 +69,8 @@ productivityRoutes.post("/productivity/activity/categorize", async (c) => {
 productivityRoutes.get("/productivity/report", (c) => {
   const range = query(c, productivityReportQuerySchema);
   const s = c.env.agent.services;
+  const retentionDays = s.settings.get().activityWatch.retentionDays;
+  s.activityRecords.pruneBefore(new Date(Date.now() - retentionDays * 86_400_000).toISOString());
   const report = s.activityRecords.report(range.from, range.to, s.tasks.list({ status: "all", limit: 500 }));
   return c.json(report);
 });
