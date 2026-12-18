@@ -11,7 +11,7 @@ export class ProviderRequestError extends Error {
   ) {
     super(message);
     this.name = "ProviderRequestError";
-    this.retryable = status === 408 || status === 425 || status === 429 || status >= 500;
+    this.retryable = status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
   }
 }
 
