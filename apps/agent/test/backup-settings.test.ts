@@ -61,6 +61,27 @@ describe("portable backup settings", () => {
     }
   });
 
+  it("does not import ActivityWatch consent or enable weekly reports from a backup", async () => {
+    const c = await loggedIn();
+    await c.json("/api/settings", { method: "PATCH", body: { activityWatch: { enabled: false }, weeklyReport: { enabled: false } } });
+    const res = await c.call("/api/import", {
+      method: "POST",
+      body: {
+        format: BACKUP_FORMAT,
+        version: 1,
+        exported_at: new Date().toISOString(),
+        data: { settings: {
+          activityWatch: { enabled: true, retentionDays: 90 },
+          weeklyReport: { enabled: true, day: "fri", time: "08:00" },
+        } },
+      },
+    });
+    expect(res.status).toBe(200);
+    const { settings } = await c.json("/api/settings");
+    expect(settings.activityWatch).toMatchObject({ enabled: false });
+    expect(settings.weeklyReport).toMatchObject({ enabled: false });
+  });
+
   it.each([true, false])(
     "re-arms retained local schedules only if imported timezone changed: %s",
     async (changed) => {
