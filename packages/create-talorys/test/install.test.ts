@@ -16,41 +16,42 @@ function freshAnswers() {
 }
 
 describe("installer: fresh installation", () => {
-  it("provisions everything and reports the real pages.dev URL", async () => {
+  it("provisions one Worker and reports its workers.dev URL", async () => {
     const sb = makeSandbox({ subdomainSuffix: "-x7" });
     const ui = new ScriptedUi(freshAnswers());
     const manifest = await install({ dir: sb.dir, ...FAST }, { ui, wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates });
 
     const state = sb.state();
     const worker = state.workers.acc1![manifest.worker_name]!;
-    expect(worker.workers_dev).toBe(false);
+    expect(worker.workers_dev).toBe(true);
+    expect(worker.assets).toEqual({ directory: "../web/dist", not_found_handling: "single-page-application", run_worker_first: ["/api/*"] });
     expect(worker.migrations).toEqual([{ tag: "v1", new_sqlite_classes: ["TalorysAgent"] }]);
     expect(Object.keys(worker.secrets).sort()).toEqual(["AI_PROVIDER_CREDENTIAL_KEY", "EVENT_CREDENTIAL_KEY", "MCP_CREDENTIAL_KEY", "OWNER_PASSWORD_HASH", "SESSION_SECRET", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"]);
     expect(worker.secrets.VAPID_PUBLIC_KEY!.length).toBe(87);
     expect(worker.secrets.OWNER_PASSWORD_HASH!.prefix).toBe("pbkdf2-sha256$");
     expect(worker.secrets.SESSION_SECRET!.length).toBeGreaterThanOrEqual(43);
     // URL comes from Cloudflare (note the suffix the fake account assigned), not from the project name.
-    expect(manifest.public_url).toBe(`https://${manifest.pages_project_name}-x7.pages.dev`);
+    expect(manifest.public_url).toBe(`https://${manifest.worker_name}.example.workers.dev`);
     expect(manifest.status).toBe("deployed");
     expect(manifest.worker_name).toMatch(/^talorys-[a-z0-9]{8}-agent$/);
-    expect(manifest.pages_project_name).toBe(manifest.worker_name.replace(/-agent$/, "-web"));
 
-    // Worker is deployed before Pages, and secrets before verification.
+    // Exactly one Worker deployment; no Pages API calls or project creation.
     const keys = state.calls.map((c) => c.key);
-    expect(keys.indexOf("deploy")).toBeLessThan(keys.indexOf("pages deploy"));
-    expect(keys.indexOf("secret bulk")).toBeLessThan(keys.indexOf("pages deploy"));
+    expect(keys.filter((k) => k === "deploy")).toHaveLength(1);
+    expect(keys).not.toContain("pages project list");
+    expect(keys).not.toContain("pages project create");
+    expect(keys).not.toContain("pages deploy");
 
-    // Generated configs: service binding + private worker.
-    const pagesCfg = readFileSync(join(sb.dir, "web/wrangler.jsonc"), "utf8");
-    expect(pagesCfg).toContain(`"service": "${manifest.worker_name}"`);
-    expect(pagesCfg).toContain(`"binding": "AGENT"`);
+    const workerCfg = readFileSync(join(sb.dir, "agent/wrangler.jsonc"), "utf8");
+    expect(workerCfg).toContain(`"directory": "../web/dist"`);
+    expect(workerCfg).toContain(`"run_worker_first": [\n      "/api/*"`);
     expect(ui.log.some((l) => l.includes("Talorys is ready"))).toBe(true);
   });
 
   it("never writes secrets or the password to disk", async () => {
     const sb = makeSandbox();
     await install({ dir: sb.dir, ...FAST }, { ui: new ScriptedUi(freshAnswers()), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates });
-    for (const f of ["talorys.json", "agent/wrangler.jsonc", "web/wrangler.jsonc", "README.md"]) {
+    for (const f of ["talorys.json", "agent/wrangler.jsonc", "README.md"]) {
       const text = readFileSync(join(sb.dir, f), "utf8");
       expect(text).not.toContain(STRONG_PASSWORD);
       expect(text).not.toMatch(/pbkdf2-sha256\$/);
@@ -120,28 +121,28 @@ describe("installer: idempotency and recovery", () => {
 
     const state = sb.state();
     expect(second.installation_id).toBe(first.installation_id);
-    expect(Object.keys(state.pages.acc1!)).toHaveLength(1);
+    expect(Object.keys(state.pages.acc1!)).toHaveLength(0);
     expect(Object.keys(state.workers.acc1!)).toHaveLength(1);
     expect(state.workers.acc1![first.worker_name]!.secrets).toEqual(secretsBefore);
     expect(state.workers.acc1![first.worker_name]!.durableObjectData).toBe("owner-data");
     expect(state.calls.filter((c) => c.key === "secret bulk")).toHaveLength(1);
-    expect(state.calls.filter((c) => c.key === "pages project create")).toHaveLength(1);
+    expect(state.calls.some((c) => c.key.startsWith("pages"))).toBe(false);
     expect(ui.prompts).toEqual(["Confirm update?"]);
   });
 
   it("resumes after an interrupted deployment without duplicating resources", async () => {
     const sb = makeSandbox();
-    sb.update((s) => (s.failNext = { "pages deploy": "Network connection lost: fetch failed" }));
+    sb.update((s) => (s.failNext = { deploy: "Network connection lost: fetch failed" }));
     const error = await install({ dir: sb.dir, ...FAST }, { ui: new ScriptedUi(freshAnswers()), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates }).catch((e) => e);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).message).toMatch(/network error/);
     expect(readManifest(sb.dir)?.status).toBe("failed");
-    expect(readManifest(sb.dir)?.steps).toEqual(["scaffold", "worker", "secrets"]);
+    expect(readManifest(sb.dir)?.steps).toEqual(["scaffold"]);
 
     const resumed = await install({ dir: sb.dir, yes: true, ...FAST }, { ui: new ScriptedUi([]), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates });
     expect(resumed.status).toBe("deployed");
     const state = sb.state();
-    expect(Object.keys(state.pages.acc1!)).toHaveLength(1);
+    expect(Object.keys(state.pages.acc1!)).toHaveLength(0);
     expect(state.calls.filter((c) => c.key === "secret bulk")).toHaveLength(1);
   });
 
@@ -179,14 +180,16 @@ describe("installer: idempotency and recovery", () => {
     const error = await install({ dir: sb.dir, ...FAST }, { ui: new ScriptedUi(freshAnswers()), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates }).catch((e) => e);
     expect(error).toBeInstanceOf(CliError);
     expect((error as CliError).message).toMatch(/rejected the credentials/);
-    expect((error as CliError).hint).toMatch(/Workers and Pages/);
+    expect((error as CliError).hint).toMatch(/Workers Scripts/);
   });
 
   it("avoids resource names that already exist in the account", async () => {
     const sb = makeSandbox();
     sb.update((s) => {
-      s.pages.acc1 = { "talorys-aaaaaaaa-web": { subdomain: "talorys-aaaaaaaa-web.pages.dev", deployments: 1 } };
-      s.workers.acc1 = { "talorys-bbbbbbbb-agent": { secrets: {}, migrations: [], workers_dev: true, vars: {}, deploys: 1, durableObjectData: "someone-else" } };
+      s.workers.acc1 = {
+        "talorys-aaaaaaaa-agent": { secrets: {}, migrations: [], workers_dev: true, vars: {}, deploys: 1, durableObjectData: "someone-else" },
+        "talorys-bbbbbbbb-agent": { secrets: {}, migrations: [], workers_dev: true, vars: {}, deploys: 1, durableObjectData: "someone-else" },
+      };
     });
     const ids = ["aaaaaaaa", "bbbbbbbb", "cccccccc"];
     const names = await allocateNames(sb.wrangler(), 5, () => ids.shift()!);
