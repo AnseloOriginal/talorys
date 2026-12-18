@@ -56,6 +56,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
       tasks: db.all<SyncSnapshot["tasks"][number]>(`SELECT * FROM tal_tasks ORDER BY created_at, id`),
       notes: db.all<SyncSnapshot["notes"][number]>(`SELECT * FROM tal_notes ORDER BY updated_at DESC, id`),
       projects: db.all<SyncSnapshot["projects"][number]>(`SELECT * FROM tal_projects ORDER BY updated_at DESC, id`),
+      milestones: db.all<SyncSnapshot["milestones"][number]>(`SELECT * FROM tal_milestones ORDER BY created_at, id`),
     };
   }
 
