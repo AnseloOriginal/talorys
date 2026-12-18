@@ -53,7 +53,7 @@ async function status(dir: string, deps: Deps): Promise<number> {
       `Version        ${manifest.deployment_version ?? "unknown"}`,
       `Account        ${manifest.account_name ?? manifest.account_id}`,
       `Worker         ${manifest.worker_name}`,
-      `Pages project  ${manifest.pages_project_name}`,
+
       `URL            ${manifest.public_url ?? "(not deployed yet)"}`,
     ].join("\n"),
   );
@@ -108,12 +108,6 @@ async function doctor(dir: string, deps: Deps): Promise<number> {
       if (PUSH_SECRETS.some((s) => !secrets.includes(s))) ui.warn("Push notification keys are not set — run `npx create-talorys@latest update` to add them.");
     } else {
       problems.push(`Worker ${manifest.worker_name} not found — re-run the installer to deploy it.`);
-      ui.error(problems.at(-1)!);
-    }
-    const projects = await wrangler.listPagesProjects();
-    if (projects.some((p) => p.name === manifest.pages_project_name)) ui.success(`Pages project ${manifest.pages_project_name} exists`);
-    else {
-      problems.push(`Pages project ${manifest.pages_project_name} not found — re-run the installer.`);
       ui.error(problems.at(-1)!);
     }
   }
