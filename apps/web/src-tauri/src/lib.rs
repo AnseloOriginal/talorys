@@ -12,6 +12,12 @@ struct DesktopStreamRegistry {
     active: Mutex<HashMap<String, CancellationToken>>,
 }
 
+const DEFAULT_API_BASE_URL: &str = "https://talorys.anselgames2021.workers.dev";
+
+fn api_base_url() -> &'static str {
+    option_env!("TALORYS_API_URL").unwrap_or(DEFAULT_API_BASE_URL)
+}
+
 #[derive(Serialize)]
 struct DesktopApiResponse {
     status: u16,
@@ -26,13 +32,15 @@ enum DesktopStreamMessage {
 }
 
 fn desktop_request_builder(
-    base_url: &str,
     path: &str,
     method: &str,
     body: Option<String>,
     token: Option<String>,
 ) -> Result<RequestBuilder, String> {
-    let base = Url::parse(base_url).map_err(|_| "Invalid Talorys server URL".to_string())?;
+    let base = Url::parse(api_base_url()).map_err(|_| "Invalid Talorys server URL".to_string())?;
+    if base.path() != "/" {
+        return Err("TALORYS_API_URL must be a bare origin without a path.".into());
+    }
     if base.scheme() != "https"
         && !(cfg!(debug_assertions)
             && base.scheme() == "http"
@@ -92,13 +100,12 @@ fn desktop_request_builder(
 /// Desktop requests use Rust's HTTP client so the WebView does not need cross-origin access.
 #[tauri::command]
 async fn desktop_api_request(
-    base_url: String,
     path: String,
     method: String,
     body: Option<String>,
     token: Option<String>,
 ) -> Result<DesktopApiResponse, String> {
-    let response = desktop_request_builder(&base_url, &path, &method, body, token)?
+    let response = desktop_request_builder(&path, &method, body, token)?
         .send()
         .await
         .map_err(network_error)?;
@@ -118,7 +125,6 @@ async fn desktop_api_request(
 /// Streams chat response bytes to the WebView as they arrive, preserving the web chat UX.
 #[tauri::command]
 async fn desktop_api_stream(
-    base_url: String,
     path: String,
     body: String,
     token: Option<String>,
@@ -144,7 +150,7 @@ async fn desktop_api_stream(
     let result = async {
         let response = tokio::select! {
             _ = cancellation.cancelled() => return Err("The chat request was cancelled.".into()),
-            response = desktop_request_builder(&base_url, &path, "POST", Some(body), token)?
+            response = desktop_request_builder(&path, "POST", Some(body), token)?
                 .send() => response.map_err(network_error)?,
         };
         let status = response.status().as_u16();
