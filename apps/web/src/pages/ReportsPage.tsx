@@ -118,6 +118,8 @@ export default function ReportsPage() {
             <Metric label="Active computer time" value={duration(reportData.total_active_seconds)} />
             <Metric label="Matched to projects" value={duration(reportData.matched_seconds)} />
             <Metric label="Unallocated activity" value={duration(reportData.unallocated_seconds)} />
+            <Metric label="Tasks completed" value={String(reportData.tasks_completed)} />
+            <Metric label="Overdue open tasks" value={String(reportData.overdue_open_tasks)} />
             <Metric label="Idle / AFK" value={duration(reportData.idle_seconds)} />
           </section>
 
@@ -160,6 +162,47 @@ export default function ReportsPage() {
                       <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-tertiary">
                         <div className="h-full rounded-full bg-success" style={{ width: `${percent(app.seconds, reportData.total_active_seconds)}%` }} />
                       </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
+            <section className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="border-b border-border px-4 py-3">
+                <h2 className="text-sm font-semibold">Time by milestone</h2>
+                <p className="mt-0.5 text-xs text-fg-muted">Activity classified to tasks within each project milestone.</p>
+              </div>
+              {!reportData.by_milestone.length ? <p className="p-5 text-center text-sm text-fg-muted">No milestone time has been identified yet.</p> : (
+                <ul className="divide-y divide-border">
+                  {reportData.by_milestone.map((item) => (
+                    <li key={item.milestone_id} className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate font-medium">{item.milestone_name}</span>
+                        <span className="shrink-0 tabular-nums text-fg-muted">{duration(item.seconds)}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-fg-subtle">{item.project_name} · {item.tasks} task(s)</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="overflow-hidden rounded-xl border border-border bg-surface">
+              <div className="border-b border-border px-4 py-3">
+                <h2 className="text-sm font-semibold">Time by task</h2>
+                <p className="mt-0.5 text-xs text-fg-muted">Actual active time from matched foreground activity.</p>
+              </div>
+              {!reportData.by_task.length ? <p className="p-5 text-center text-sm text-fg-muted">No task-level time has been identified yet.</p> : (
+                <ul className="divide-y divide-border">
+                  {reportData.by_task.slice(0, 12).map((item) => (
+                    <li key={item.task_id} className="px-4 py-3">
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate font-medium">{item.task_title}</span>
+                        <span className="shrink-0 tabular-nums text-fg-muted">{duration(item.seconds)}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-fg-subtle">{item.project_name}</p>
                     </li>
                   ))}
                 </ul>
