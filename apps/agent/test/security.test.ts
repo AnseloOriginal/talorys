@@ -97,15 +97,15 @@ describe("authentication boundary", () => {
       desktop.call(path, {
         ...init,
         headers: {
-          ...init.headers,
           "x-talorys-client": "desktop",
           ...(init.method && init.method !== "GET" ? { "x-talorys-request": "1" } : {}),
+          ...init.headers,
         },
       });
 
     expect(await (await call("/api/auth/session")).json()).toMatchObject({ authenticated: true });
     // The desktop marker does not turn a bearer session into a CSRF bypass.
-    expect((await call("/api/tasks", { method: "POST", body: { title: "Missing CSRF" } })).status).toBe(403);
+    expect((await call("/api/tasks", { method: "POST", body: { title: "Missing CSRF" }, headers: { "x-talorys-request": "" } })).status).toBe(403);
     const created = await call("/api/tasks", { method: "POST", body: { title: "Desktop task" } });
     expect(created.status).toBe(201);
     expect((await call("/api/sync/snapshot")).status).toBe(200);
