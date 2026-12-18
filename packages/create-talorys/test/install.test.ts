@@ -30,7 +30,7 @@ describe("installer: fresh installation", () => {
     expect(worker.secrets.VAPID_PUBLIC_KEY!.length).toBe(87);
     expect(worker.secrets.OWNER_PASSWORD_HASH!.prefix).toBe("pbkdf2-sha256$");
     expect(worker.secrets.SESSION_SECRET!.length).toBeGreaterThanOrEqual(43);
-    // URL comes from Cloudflare (note the suffix the fake account assigned), not from the project name.
+    // URL comes from Wrangler deployment output, not from a guessed account subdomain.
     expect(manifest.public_url).toBe(`https://${manifest.worker_name}.example.workers.dev`);
     expect(manifest.status).toBe("deployed");
     expect(manifest.worker_name).toMatch(/^talorys-[a-z0-9]{8}-agent$/);
@@ -139,7 +139,7 @@ describe("installer: idempotency and recovery", () => {
     expect(readManifest(sb.dir)?.status).toBe("failed");
     expect(readManifest(sb.dir)?.steps).toEqual(["scaffold"]);
 
-    const resumed = await install({ dir: sb.dir, yes: true, ...FAST }, { ui: new ScriptedUi([]), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates });
+    const resumed = await install({ dir: sb.dir, yes: true, ...FAST }, { ui: new ScriptedUi([STRONG_PASSWORD, STRONG_PASSWORD]), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates });
     expect(resumed.status).toBe("deployed");
     const state = sb.state();
     expect(Object.keys(state.pages.acc1!)).toHaveLength(0);
