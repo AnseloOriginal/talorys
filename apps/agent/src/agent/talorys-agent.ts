@@ -405,11 +405,12 @@ export class TalorysAgent extends Agent<Env, AgentState> {
       const timezone = this.services.settings.get().timezone;
       const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
       const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+      const todayDate = value("year") + "-" + value("month") + "-" + value("day");
       const endUtc = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")));
       const endDate = new Date(endUtc - 86400000).toISOString().slice(0, 10);
       const startDate = new Date(endUtc - 7 * 86400000).toISOString().slice(0, 10);
       const from = parseLocalDateTime(startDate + "T00:00", timezone);
-      const to = parseLocalDateTime(endDate + "T00:00", timezone);
+      const to = parseLocalDateTime(todayDate + "T00:00", timezone);
       if (!from || !to) throw new Error("Could not calculate the weekly report date range.");
       const s = this.services;
       const report = s.activityRecords.report(from, to, s.tasks.list({ status: "all", limit: 500 }));
