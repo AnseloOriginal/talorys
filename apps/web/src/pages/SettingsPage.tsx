@@ -519,7 +519,7 @@ function PrivacyTab() {
     <>
       <Section title="ActivityWatch computer activity">
         <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
-          ActivityWatch runs locally on this computer. When enabled, the desktop app uploads application and window activity to your Talorys server for project/task matching and productivity reports. If AI categorization is configured, relevant activity details may also be sent to that selected AI provider. This is optional and starts disabled.
+          ActivityWatch runs locally on this computer. When enabled, the desktop app uploads watcher data such as application names, window titles, browser activity/URLs and idle/AFK signals to your Talorys server for project/task matching and reports. If AI categorization is configured, relevant activity details may also be sent to the selected AI provider. This can reveal sensitive work and browsing context. It is optional and starts disabled.
         </div>
         <Row label="Collect and upload computer activity" hint="Only enable this on a device and account where you are comfortable recording app and window activity. Disabling it stops new uploads on the next desktop poll.">
           <Switch checked={settings?.activityWatch.enabled ?? false} onChange={(enabled) => saveSettings.mutate({ activityWatch: { enabled } })} label="Allow ActivityWatch collection and upload" />
