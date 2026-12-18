@@ -109,7 +109,7 @@ export default function SettingsPage() {
 function useSaveSettings() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  type Patch = Partial<Omit<Settings, "limits" | "memoryHistory">> & { limits?: Partial<Limits>; memoryHistory?: Partial<MemoryHistorySettings> };
+  type Patch = Partial<Omit<Settings, "limits" | "memoryHistory" | "activityWatch" | "weeklyReport">> & { limits?: Partial<Limits>; memoryHistory?: Partial<MemoryHistorySettings>; activityWatch?: Partial<Settings["activityWatch"]>; weeklyReport?: Partial<Settings["weeklyReport"]> };
   return useApiMutation((patch: Patch) => api<{ settings: Settings }>("/settings", { method: "PATCH", body: patch }), {
     success: t("settings.saved"),
     onSuccess: (r, patch) => {
