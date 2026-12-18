@@ -542,11 +542,33 @@ export const MIGRATIONS: Migration[] = [
       )`,
       `CREATE INDEX IF NOT EXISTS tal_sync_mutations_created ON tal_sync_mutations(created_at)`,
       `CREATE TABLE IF NOT EXISTS tal_sync_tombstones (
-        entity TEXT NOT NULL CHECK (entity IN ('task','note','project')),
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
         entity_id TEXT NOT NULL,
         deleted_at TEXT NOT NULL,
         PRIMARY KEY (entity, entity_id)
       )`,
+    ],
+  },
+  {
+    version: 15,
+    name: "project milestones and task hierarchy",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_milestones (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES tal_projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','completed')),
+        due_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_milestones_project ON tal_milestones(project_id, status, due_at)`,
+      `ALTER TABLE tal_tasks ADD COLUMN milestone_id TEXT REFERENCES tal_milestones(id) ON DELETE SET NULL`,
+      `ALTER TABLE tal_tasks ADD COLUMN parent_task_id TEXT REFERENCES tal_tasks(id) ON DELETE CASCADE`,
+      `ALTER TABLE tal_tasks ADD COLUMN estimated_minutes INTEGER`,
+      `CREATE INDEX IF NOT EXISTS tal_tasks_milestone ON tal_tasks(milestone_id, status, due_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_tasks_parent ON tal_tasks(parent_task_id)`,
     ],
   },
 ];
