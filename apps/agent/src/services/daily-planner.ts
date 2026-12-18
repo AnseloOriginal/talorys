@@ -1,5 +1,6 @@
 import { getZonedParts, type DailyPlan, type DailyPlanOverflowItem, type DailyPlanItem, type Task } from "@talorys/shared";
 import type { AIProvider } from "../ai/provider";
+import { ValidationError } from "../api/errors";
 import type { Database } from "../db/database";
 import { now } from "../db/database";
 import type { AvailabilityService } from "./availability";
@@ -90,6 +91,32 @@ export class DailyPlanningService {
     private readonly getProvider: () => Promise<AIProvider | null>,
   ) {}
 
+  feedback(date: string): Record<string, "accepted" | "deferred"> {
+    const rows = this.db.all<{ task_id: string; outcome: "accepted" | "deferred" }>(
+      "SELECT task_id, outcome FROM tal_plan_feedback WHERE local_date = ?",
+      date,
+    );
+    return Object.fromEntries(rows.map((row) => [row.task_id, row.outcome]));
+  }
+
+  recordFeedback(date: string, taskId: string, outcome: "accepted" | "deferred"): Record<string, "accepted" | "deferred"> {
+    if (!localDateValid(date)) throw new ValidationError("Use a real local date in YYYY-MM-DD format.");
+    const plan = this.get(date);
+    if (!plan || !plan.items.some((item) => item.task_id === taskId)) {
+      throw new ValidationError("Feedback can only be recorded for a task in the saved plan.");
+    }
+    const timestamp = now();
+    this.db.run(
+      "INSERT INTO tal_plan_feedback (local_date, task_id, outcome, plan_generated_at, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(local_date, task_id) DO UPDATE SET outcome = excluded.outcome, plan_generated_at = excluded.plan_generated_at, created_at = excluded.created_at",
+      date, taskId, outcome, plan.generated_at, timestamp,
+    );
+    const feedback = this.feedback(date);
+    plan.feedback = feedback;
+    this.db.run("UPDATE tal_daily_plans SET plan_json = ?, updated_at = ? WHERE local_date = ?", JSON.stringify(plan), timestamp, date);
+    this.activity.record("planning.recommendation_feedback", "Owner marked task " + taskId + " as " + outcome + " for " + date);
+    return feedback;
+  }
+
   get(date: string): DailyPlan | null {
     if (!localDateValid(date)) throw new Error("Use a real local date in YYYY-MM-DD format.");
     const row = this.db.one<{ plan_json: string }>(`SELECT plan_json FROM tal_daily_plans WHERE local_date = ?`, date);
@@ -112,8 +139,18 @@ export class DailyPlanningService {
     const milestoneNames = new Map(milestoneRows.map((milestone) => [milestone.id, milestone.name]));
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const learned = this.activityRecords.durationEstimates(since);
+    const dayFeedback = this.feedback(date);
+    const deferredToday = new Set(Object.entries(dayFeedback).filter(([, outcome]) => outcome === "deferred").map(([id]) => id));
+    const preferenceRows = this.db.all<{ task_id: string; accepted: number; deferred: number }>(
+      "SELECT task_id, sum(CASE WHEN outcome = 'accepted' THEN 1 ELSE 0 END) AS accepted, sum(CASE WHEN outcome = 'deferred' THEN 1 ELSE 0 END) AS deferred FROM tal_plan_feedback WHERE created_at >= ? GROUP BY task_id",
+      since,
+    );
+    const preferenceBias = new Map(preferenceRows.map((row) => [
+      row.task_id,
+      Math.max(-240, Math.min(180, row.accepted * 60 - row.deferred * 80)),
+    ]));
 
-    const candidates: Candidate[] = leaves.map((task) => {
+    const candidates: Candidate[] = leaves.filter((task) => !deferredToday.has(task.id)).map((task) => {
       const observed = learned.get(task.id);
       const estimateSource: Candidate["estimateSource"] = task.estimated_minutes
         ? "task_estimate"
@@ -127,7 +164,7 @@ export class DailyPlanningService {
         estimatedMinutes: task.estimated_minutes ?? observed?.minutes ?? 45,
         estimateSource,
       };
-    }).sort((a, b) => urgency(b.task, date, settings.timezone) - urgency(a.task, date, settings.timezone));
+    }).sort((a, b) => (urgency(b.task, date, settings.timezone) + (preferenceBias.get(b.task.id) ?? 0)) - (urgency(a.task, date, settings.timezone) + (preferenceBias.get(a.task.id) ?? 0)));
 
     let ranked = candidates;
     let strategy: DailyPlan["strategy"] = "deterministic";
@@ -202,7 +239,12 @@ export class DailyPlanningService {
     }
 
     const items: DailyPlanItem[] = [];
-    const overflow: DailyPlanOverflowItem[] = [];
+    const overflow: DailyPlanOverflowItem[] = leaves.filter((task) => deferredToday.has(task.id)).map((task) => ({
+      task_id: task.id,
+      title: task.title,
+      estimated_minutes: task.estimated_minutes ?? learned.get(task.id)?.minutes ?? 45,
+      reason: "You marked this recommendation as not for this day.",
+    }));
     let plannedMinutes = 0;
     const unselected = new Set(candidates.map((candidate) => candidate.task.id));
     const windows = effective.windows.map((window) => ({
@@ -270,6 +312,7 @@ export class DailyPlanningService {
       provider: providerId,
       model: modelId,
       generated_at: now(),
+      feedback: dayFeedback,
     };
     this.db.run(
       `INSERT INTO tal_daily_plans (local_date, timezone, plan_json, provider, model, generated_at, updated_at)
