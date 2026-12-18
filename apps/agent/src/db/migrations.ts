@@ -656,6 +656,21 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 19,
+    name: "persist daily planning snapshots",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_daily_plans (
+        local_date TEXT PRIMARY KEY,
+        timezone TEXT NOT NULL,
+        plan_json TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        generated_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
