@@ -57,7 +57,7 @@ declare global {
     __TAURI__?: {
       core?: {
         invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
-        Channel: new <T>(onmessage: (message: T) => void) => { onmessage: (message: T) => void };
+        Channel: new <T>() => { onmessage?: (message: T) => void };
       };
     };
   }
@@ -301,7 +301,8 @@ async function streamDesktopChat(
     }
   };
 
-  const channel = new core.Channel<DesktopStreamMessage>((message) => {
+  const channel = new core.Channel<DesktopStreamMessage>();
+  channel.onmessage = (message) => {
     if (message.type === "response") {
       status = message.status;
       return;
@@ -315,7 +316,7 @@ async function streamDesktopChat(
     } else {
       errorBody += text;
     }
-  });
+  };
 
   try {
     await core.invoke<void>("desktop_api_stream", {
