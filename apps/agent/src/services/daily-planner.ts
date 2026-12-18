@@ -2,7 +2,7 @@ import type { DailyPlan, DailyPlanOverflowItem, DailyPlanItem, Task } from "@tal
 import type { AIProvider } from "../ai/provider";
 import type { Database } from "../db/database";
 import { now } from "../db/database";
-import { type AvailabilityService } from "./availability";
+import type { AvailabilityService } from "./availability";
 import type { ActivityRepository } from "../db/repositories/activity";
 import type { MilestoneRepository } from "../db/repositories/milestones";
 import type { ProjectRepository } from "../db/repositories/notes";
@@ -112,12 +112,17 @@ export class DailyPlanningService {
 
     const candidates: Candidate[] = leaves.map((task) => {
       const observed = learned.get(task.id);
+      const estimateSource: Candidate["estimateSource"] = task.estimated_minutes
+        ? "task_estimate"
+        : observed
+          ? "observed_history"
+          : "default";
       return {
         task,
         projectName: task.project_id ? projectNames.get(task.project_id) ?? null : null,
         milestoneName: task.milestone_id ? milestoneNames.get(task.milestone_id) ?? null : null,
         estimatedMinutes: task.estimated_minutes ?? observed?.minutes ?? 45,
-        estimateSource: task.estimated_minutes ? "task_estimate" : observed ? "observed_history" : "default",
+        estimateSource,
       };
     }).sort((a, b) => urgency(b.task, date) - urgency(a.task, date));
 
