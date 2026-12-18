@@ -35,6 +35,7 @@ export const zhCN = {
   "nav.events": "事件",
   "nav.reports": "报告",
   "nav.planner": "计划",
+  "nav.projects": "项目",
   "nav.settings": "设置",
   "nav.lock": "锁定",
 
@@ -117,6 +118,9 @@ export const zhCN = {
   "tasks.fieldPriority": "优先级",
   "tasks.fieldDue": "截止日期",
   "tasks.fieldProject": "项目",
+  "tasks.parentTask": "父任务",
+  "tasks.noParentTask": "无父任务",
+  "tasks.parentTaskHint": "可选。将此任务归入一个较大的任务。",
   "tasks.optional": "可选",
   "tasks.noProject": "无",
   "tasks.deleteTitle": "删除任务？",
