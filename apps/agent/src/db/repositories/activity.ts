@@ -196,6 +196,23 @@ export class ActivityRepository {
     );
   }
 
+  durationEstimates(since: string): Map<string, { minutes: number; samples: number }> {
+    const rows = this.db.all<{ task_id: string; seconds: number; samples: number }>(
+      `SELECT task_id, sum(duration_seconds) AS seconds, count(*) AS samples
+       FROM tal_activity_events
+       WHERE classification_status = 'matched' AND task_id IS NOT NULL
+         AND occurred_at >= ? AND is_idle = 0
+         AND (lower(bucket_client || ' ' || bucket_id) LIKE '%window%')
+       GROUP BY task_id
+       HAVING count(*) >= 2`,
+      since,
+    );
+    return new Map(rows.map((row) => [
+      row.task_id,
+      { minutes: Math.max(5, Math.round(row.seconds / 60)), samples: row.samples },
+    ]));
+  }
+
   report(from: string, to: string, tasks: Task[]): ProductivityReport {
     const events = this.db.all<ProductivityActivityEvent>(
       `SELECT * FROM tal_activity_events WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at`,
