@@ -79,6 +79,6 @@ The Worker applies mutations in deterministic client-timestamp order with idempo
 ## Known limitations
 
 - The native chat request waits for the full SSE response before parsing it; it is functional but does not render each generated chunk live.
-- Desktop cancellation cannot currently interrupt a native request already in progress.
+- Cancelling a chat turn stops delivering further events to the UI, but does not currently abort the native HTTP request itself.
 - Desktop session tokens are held in IndexedDB, not Windows Credential Manager.
 - Offline data cannot discover server-side revocation until reconnecting.
