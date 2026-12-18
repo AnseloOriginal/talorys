@@ -460,6 +460,7 @@ export const settingsSchema = z.object({
    * value (saved by a newer version, before a rollback) reads as off instead of failing validation.
    */
   webSearch: webSearchSettingsSchema.catch({ ...DEFAULT_WEB_SEARCH }),
+  aiRouting: aiRoutingSchema.catch(DEFAULT_AI_ROUTING),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema
