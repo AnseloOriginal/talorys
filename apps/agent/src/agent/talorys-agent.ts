@@ -274,6 +274,13 @@ export class TalorysAgent extends Agent<Env, AgentState> {
   /** Keep one hourly reconciliation schedule alive across Durable Object restarts. */
   async ensureHourlyActivityCategorization(): Promise<void> {
     const previous = this.services.settings.getJson<{ id: string }>(ACTIVITY_HOURLY_KEY);
+    if (!this.services.settings.get().activityWatch.enabled) {
+      if (previous?.id) {
+        try { await this.cancelSchedule(previous.id); } catch { /* Already fired or removed. */ }
+      }
+      this.services.settings.delete(ACTIVITY_HOURLY_KEY);
+      return;
+    }
     if (previous?.id && await this.getScheduleById(previous.id)) return;
     const scheduled = await this.schedule<ActivityCategorizerPayload>(
       new Date(Date.now() + 60 * 60_000),
