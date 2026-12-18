@@ -77,11 +77,11 @@ function desktopApiBaseUrl(): string {
 }
 
 async function desktopRequest(path: string, method: string, body?: unknown): Promise<Response> {
-  const invoke = window.__TAURI__?.core?.invoke;
-  if (!invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
+  const core = window.__TAURI__?.core;
+  if (!core?.invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
   const token = await getMeta<string>("desktop-session-token");
   try {
-    const result = await invoke<DesktopApiResponse>("desktop_api_request", {
+    const result = await core.invoke<DesktopApiResponse>("desktop_api_request", {
       baseUrl: desktopApiBaseUrl(),
       path: `/api${path}`,
       method,
@@ -274,10 +274,10 @@ async function streamDesktopChat(
 
   const emitFrame = (raw: string) => {
     const data = raw
-      .split(/\\r?\\n/)
+      .split(/\r?\n/)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trimStart())
-      .join("\\n");
+      .join("\n");
     if (!data) return;
     try {
       onEvent(JSON.parse(data) as ChatStreamEvent);
@@ -288,7 +288,7 @@ async function streamDesktopChat(
 
   const drainFrames = (final = false) => {
     for (;;) {
-      const boundary = /\\r?\\n\\r?\\n/.exec(buffer);
+      const boundary = /\r?\n\r?\n/.exec(buffer);
       if (!boundary || boundary.index === undefined) break;
       emitFrame(buffer.slice(0, boundary.index));
       buffer = buffer.slice(boundary.index + boundary[0].length);
@@ -368,10 +368,10 @@ export async function streamChat(
   let buffer = "";
   const emitFrame = (raw: string) => {
     const data = raw
-      .split(/\\r?\\n/)
+      .split(/\r?\n/)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trimStart())
-      .join("\\n");
+      .join("\n");
     if (!data) return;
     try {
       onEvent(JSON.parse(data) as ChatStreamEvent);
@@ -384,7 +384,7 @@ export async function streamChat(
     if (done) break;
     buffer += value;
     for (;;) {
-      const boundary = /\\r?\\n\\r?\\n/.exec(buffer);
+      const boundary = /\r?\n\r?\n/.exec(buffer);
       if (!boundary || boundary.index === undefined) break;
       emitFrame(buffer.slice(0, boundary.index));
       buffer = buffer.slice(boundary.index + boundary[0].length);
