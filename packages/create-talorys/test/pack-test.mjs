@@ -100,7 +100,7 @@ try {
   assert.doesNotMatch(first.out, /packaged-Test-password-1/);
   const manifest = JSON.parse(readFileSync(join(work, "my-agent/talorys.json"), "utf8"));
   assert.equal(manifest.status, "deployed");
-  assert.match(manifest.public_url, /^https:\/\/talorys-[a-z0-9]{8}-web\.pages\.dev$/);
+  assert.match(manifest.public_url, /^https:\/\/talorys-[a-z0-9]{8}-agent\.example\.workers\.dev$/);
 
   console.log("• Repeated install is idempotent");
   const second = await run(["--yes", "--dir", "my-agent"]);
