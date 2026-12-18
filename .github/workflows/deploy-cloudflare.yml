@@ -1,0 +1,47 @@
+name: Deploy Talorys to Cloudflare
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: talorys-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build and deploy standalone Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build -w @talorys/web
+
+      - name: Deploy Worker and set runtime secrets
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4.171.0"
+          workingDirectory: apps/agent
+          command: deploy -c wrangler.standalone.jsonc
+          secrets: |
+            OWNER_PASSWORD
+            SESSION_SECRET
+        env:
+          OWNER_PASSWORD: ${{ secrets.TALORYS_OWNER_PASSWORD }}
+          SESSION_SECRET: ${{ secrets.TALORYS_SESSION_SECRET }}
