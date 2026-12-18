@@ -205,6 +205,10 @@ export class TaskRepository {
     if (patch.status && patch.status !== existing.status) {
       next.completed_at = patch.status === "done" ? next.updated_at : null;
     }
+    const hasChildren = this.db.one<{ n: number }>(`SELECT count(*) AS n FROM tal_tasks WHERE parent_task_id = ?`, id)?.n ?? 0;
+    if (hasChildren && (next.project_id !== existing.project_id || (next.milestone_id ?? null) !== (existing.milestone_id ?? null))) {
+      throw new ValidationError("Move or detach this task's subtasks before changing its project or milestone.");
+    }
     if (next.parent_task_id) {
       if (next.parent_task_id === id) throw new ValidationError("A task cannot be its own parent.");
       const parent = this.require(next.parent_task_id);
