@@ -641,6 +641,21 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS tal_activity_events_task ON tal_activity_events(task_id, occurred_at)`,
     ],
   },
+  {
+    version: 18,
+    name: "date-specific availability overrides",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_availability_overrides (
+        local_date TEXT PRIMARY KEY,
+        available_minutes INTEGER,
+        extra_minutes INTEGER NOT NULL DEFAULT 0,
+        blocked_windows TEXT NOT NULL DEFAULT '[]',
+        added_windows TEXT NOT NULL DEFAULT '[]',
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
