@@ -165,6 +165,7 @@ function NoteEditor({ id, onBack }: { id: string; onBack: () => void }) {
   const body = { title: savedTitle, content, project_id: projectId || null };
 
   const saveFailures = useRef(0);
+  const [saveFailureCount, setSaveFailureCount] = useState(0);
   const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const queueSave = useCallback(
     (nextBody: typeof body) => {
@@ -180,9 +181,11 @@ function NoteEditor({ id, onBack }: { id: string; onBack: () => void }) {
     quiet: true,
     onError: () => {
       saveFailures.current++;
+      setSaveFailureCount(saveFailures.current);
     },
     onSuccess: (r) => {
       saveFailures.current = 0;
+      setSaveFailureCount(0);
       setNote(r.note);
     },
   });
@@ -272,7 +275,7 @@ function NoteEditor({ id, onBack }: { id: string; onBack: () => void }) {
             </>
           )}
           <span role="status" className="ml-1 flex items-center">
-            {saveFailures.current > 0 && dirty ? (
+            {saveFailureCount > 0 && dirty ? (
               <Badge tone="danger">{t("notes.couldNotSave")}</Badge>
             ) : save.isPending ? (
               <span className="text-xs text-fg-subtle">{t("notes.saving")}</span>
