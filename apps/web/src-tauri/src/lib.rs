@@ -220,11 +220,159 @@ fn network_error(error: reqwest::Error) -> String {
     }
 }
 
+
+#[derive(serde::Serialize)]
+struct ActivityWatchEvent {
+    bucket_id: String,
+    bucket_client: String,
+    bucket_type: String,
+    event_id: String,
+    timestamp: String,
+    duration: f64,
+    data: serde_json::Value,
+}
+
+#[derive(serde::Serialize)]
+struct ActivityWatchBatch {
+    available: bool,
+    events: Vec<ActivityWatchEvent>,
+    latest_event_ids: HashMap<String, i64>,
+    buckets: Vec<String>,
+    error: Option<String>,
+}
+
+/// Reads ActivityWatch only through loopback. Raw records never leave this Rust command
+/// unless the frontend explicitly forwards them to the authenticated Talorys API.
+#[tauri::command]
+async fn activitywatch_collect(
+    after_event_ids: Option<HashMap<String, i64>>,
+) -> Result<ActivityWatchBatch, String> {
+    let client = Client::builder()
+        .timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| format!("Could not initialize ActivityWatch client: {error}"))?;
+
+    let base = Url::parse("http://127.0.0.1:5600/api/0/")
+        .map_err(|_| "Invalid ActivityWatch endpoint.".to_string())?;
+    let info_url = base.join("info").map_err(|_| "Invalid ActivityWatch endpoint.".to_string())?;
+    let info = match client.get(info_url).send().await {
+        Ok(response) if response.status().is_success() => response,
+        Ok(response) => {
+            return Ok(ActivityWatchBatch {
+                available: false,
+                events: vec![],
+                latest_event_ids: after_event_ids.unwrap_or_default(),
+                buckets: vec![],
+                error: Some(format!("ActivityWatch returned HTTP {}", response.status())),
+            });
+        }
+        Err(error) => {
+            return Ok(ActivityWatchBatch {
+                available: false,
+                events: vec![],
+                latest_event_ids: after_event_ids.unwrap_or_default(),
+                buckets: vec![],
+                error: Some(if error.is_timeout() {
+                    "ActivityWatch did not respond within five seconds.".to_string()
+                } else {
+                    "ActivityWatch is not reachable on localhost:5600.".to_string()
+                }),
+            });
+        }
+    };
+    // Confirm the service is actually ActivityWatch before reading any buckets.
+    let _info: serde_json::Value = info.json().await
+        .map_err(|_| "ActivityWatch returned an invalid server-info response.".to_string())?;
+
+    let buckets_url = base.join("buckets/").map_err(|_| "Invalid ActivityWatch endpoint.".to_string())?;
+    let response = client.get(buckets_url).send().await
+        .map_err(|_| "Could not list ActivityWatch buckets.".to_string())?;
+    if !response.status().is_success() {
+        return Ok(ActivityWatchBatch {
+            available: false,
+            events: vec![],
+            latest_event_ids: after_event_ids.unwrap_or_default(),
+            buckets: vec![],
+            error: Some(format!("ActivityWatch bucket listing returned HTTP {}", response.status())),
+        });
+    }
+    let bucket_map: HashMap<String, serde_json::Value> = response.json().await
+        .map_err(|_| "ActivityWatch returned invalid bucket metadata.".to_string())?;
+
+    let mut events = Vec::new();
+    let mut latest_event_ids = after_event_ids.unwrap_or_default();
+    let mut buckets = Vec::new();
+
+    for (bucket_id, metadata) in bucket_map {
+        let bucket_client = metadata.get("client").and_then(|value| value.as_str()).unwrap_or("").to_string();
+        let bucket_type = metadata.get("type").and_then(|value| value.as_str()).unwrap_or("").to_string();
+        // Watcher buckets contain activity signals (window, AFK, browser, etc.). Skip unrelated
+        // buckets instead of assuming that every custom bucket is computer-usage data.
+        let is_watcher = bucket_client.to_ascii_lowercase().contains("watcher")
+            || bucket_id.to_ascii_lowercase().contains("aw-watcher");
+        if !is_watcher {
+            continue;
+        }
+        buckets.push(bucket_id.clone());
+
+        let mut events_url = base.clone();
+        {
+            let mut segments = events_url.path_segments_mut()
+                .map_err(|_| "Could not build ActivityWatch event URL.".to_string())?;
+            segments.pop_if_empty();
+            segments.push("buckets");
+            segments.push(&bucket_id);
+            segments.push("events");
+        }
+        events_url.query_pairs_mut().append_pair("limit", "500");
+        let response = match client.get(events_url).send().await {
+            Ok(response) if response.status().is_success() => response,
+            _ => continue,
+        };
+        let rows: Vec<serde_json::Value> = match response.json().await {
+            Ok(rows) => rows,
+            Err(_) => continue,
+        };
+        let after_id = *latest_event_ids.get(&bucket_id).unwrap_or(&0);
+        let mut highest_id = after_id;
+        for row in rows {
+            let event_id = row.get("id").and_then(|value| value.as_i64())
+                .or_else(|| row.get("id").and_then(|value| value.as_str()).and_then(|value| value.parse::<i64>().ok()));
+            let Some(event_id) = event_id else { continue };
+            if event_id <= after_id { continue; }
+            let Some(timestamp) = row.get("timestamp").and_then(|value| value.as_str()) else { continue };
+            let duration = row.get("duration").and_then(|value| value.as_f64()).unwrap_or(0.0);
+            let data = row.get("data").cloned().unwrap_or(serde_json::Value::Null);
+            highest_id = highest_id.max(event_id);
+            events.push(ActivityWatchEvent {
+                bucket_id: bucket_id.clone(),
+                bucket_client: bucket_client.clone(),
+                bucket_type: bucket_type.clone(),
+                event_id: event_id.to_string(),
+                timestamp: timestamp.to_string(),
+                duration: duration.clamp(0.0, 86_400.0),
+                data,
+            });
+        }
+        latest_event_ids.insert(bucket_id, highest_id);
+    }
+
+    events.sort_by(|left, right| left.timestamp.cmp(&right.timestamp));
+    Ok(ActivityWatchBatch {
+        available: true,
+        events,
+        latest_event_ids,
+        buckets,
+        error: None,
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(DesktopStreamRegistry::default())
-        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_api_stream, desktop_api_cancel_stream])
+        .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_api_stream, desktop_api_cancel_stream, activitywatch_collect])
         .run(tauri::generate_context!())
         .expect("failed to run Talorys");
 }
