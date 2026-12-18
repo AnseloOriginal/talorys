@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BACKUP_FORMAT, LANGUAGES, LIMIT_CEILINGS, TASK_PRIORITIES } from "./constants";
+import { BACKUP_FORMAT, DEFAULT_MODEL, LANGUAGES, LIMIT_CEILINGS, TASK_PRIORITIES } from "./constants";
 import type { PasswordPolicyCode } from "./password-policy";
 import type { ValidationIssue } from "./validation";
 import { isValidTimeZone, scheduleSpecSchema } from "./recurrence";
@@ -397,6 +397,46 @@ export type MemoryHistorySettings = z.infer<typeof memoryHistorySettingsSchema>;
 /** UI language. "system" follows the browser and falls back to English. */
 export const languagePreferenceSchema = z.enum(["system", ...LANGUAGES]);
 
+export const AI_PROVIDER_IDS = ["workers-ai", "groq", "gemini"] as const;
+export type AIProviderId = (typeof AI_PROVIDER_IDS)[number];
+export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification"] as const;
+export type AICapability = (typeof AI_CAPABILITIES)[number];
+
+export const aiProviderRouteSchema = z.object({
+  provider: z.enum(AI_PROVIDER_IDS),
+  model: shortText(160),
+  retries: z.number().int().min(0).max(5).default(2),
+  retryDelayMs: z.number().int().min(100).max(10_000).default(750),
+  fallback: z.array(z.enum(AI_PROVIDER_IDS)).max(2).default([]),
+});
+export type AIProviderRoute = z.infer<typeof aiProviderRouteSchema>;
+
+export const DEFAULT_AI_ROUTING: Record<AICapability, AIProviderRoute> = {
+  chat: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  project_planning: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  daily_planning: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  automations: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  memory_checks: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  event_classification: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+};
+
+export const aiRoutingSchema = z.object({
+  chat: aiProviderRouteSchema,
+  project_planning: aiProviderRouteSchema,
+  daily_planning: aiProviderRouteSchema,
+  automations: aiProviderRouteSchema,
+  memory_checks: aiProviderRouteSchema,
+  event_classification: aiProviderRouteSchema,
+});
+export const aiRoutingUpdateSchema = z.object({
+  chat: aiProviderRouteSchema.partial().optional(),
+  project_planning: aiProviderRouteSchema.partial().optional(),
+  daily_planning: aiProviderRouteSchema.partial().optional(),
+  automations: aiProviderRouteSchema.partial().optional(),
+  memory_checks: aiProviderRouteSchema.partial().optional(),
+  event_classification: aiProviderRouteSchema.partial().optional(),
+});
+
 export const settingsSchema = z.object({
   agentName: shortText(60),
   timezone: z.string().refine(isValidTimeZone, { message: "Unknown IANA timezone", params: { reason: "INVALID_TIMEZONE" } }),
@@ -423,7 +463,7 @@ export const settingsSchema = z.object({
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema
-  .omit({ limits: true, memoryHistory: true, webSearch: true })
+  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true })
   .partial()
   .extend({
     // Changes are still validated strictly; only reading stored settings is lenient.
@@ -431,6 +471,7 @@ export const settingsUpdateSchema = settingsSchema
     limits: limitsSchema.partial().optional(),
     memoryHistory: memoryHistorySettingsSchema.partial().optional(),
     webSearch: webSearchSettingsSchema.partial().optional(),
+    aiRouting: aiRoutingUpdateSchema.optional(),
   });
 
 export const loginSchema = z.object({ password: z.string().min(1).max(256) });
