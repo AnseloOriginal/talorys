@@ -524,7 +524,7 @@ function PrivacyTab() {
         <Row label="Collect and upload computer activity" hint="Only enable this on a device and account where you are comfortable recording app and window activity. Disabling it stops new uploads on the next desktop poll.">
           <Switch checked={settings?.activityWatch.enabled ?? false} onChange={(enabled) => saveSettings.mutate({ activityWatch: { enabled } })} label="Allow ActivityWatch collection and upload" />
         </Row>
-        <Row label="Raw activity retention" hint="Older records are automatically deleted during ingestion and when this status is refreshed.">
+        <Row label="Activity history retention" hint="Activity records older than this are automatically deleted. This also limits how far back activity-based reports can go.">
           <Select value={String(settings?.activityWatch.retentionDays ?? 30)} onChange={(e) => saveSettings.mutate({ activityWatch: { retentionDays: Number(e.target.value) as 7 | 30 | 90 } })}>
             <option value="7">7 days</option>
             <option value="30">30 days</option>
