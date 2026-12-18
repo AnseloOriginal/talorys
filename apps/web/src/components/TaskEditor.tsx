@@ -66,6 +66,19 @@ export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: 
       }),
     { invalidate: taskDataKeys, success: t("tasks.saved"), onSuccess: close },
   );
+  const descendantIds = new Set<string>();
+  if (task && taskOptions.data?.tasks) {
+    const queue = [task.id];
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      for (const candidate of taskOptions.data.tasks) {
+        if (candidate.parent_task_id === parentId && !descendantIds.has(candidate.id)) {
+          descendantIds.add(candidate.id);
+          queue.push(candidate.id);
+        }
+      }
+    }
+  }
   const remove = useApiMutation(() => api(`/tasks/${task!.id}`, { method: "DELETE" }), {
     invalidate: taskDataKeys,
     success: t("tasks.deleted"),
@@ -128,6 +141,7 @@ export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: 
               <option value="">{t("tasks.noParentTask")}</option>
               {(taskOptions.data?.tasks ?? [])
                 .filter((candidate) => candidate.id !== task?.id
+                  && !descendantIds.has(candidate.id)
                   && candidate.project_id === (form.project_id || null)
                   && candidate.parent_task_id !== task?.id)
                 .map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
