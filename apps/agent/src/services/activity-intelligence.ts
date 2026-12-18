@@ -64,7 +64,7 @@ export class ActivityIntelligenceService {
   ) {}
 
   async categorize(reason: CategorizationReason = "new_data"): Promise<{ processed: number; matched: number; unallocated: number; skipped?: string }> {
-    const events = this.repository.pending(100);
+    const events = this.repository.pending(100, reason === "hourly" || reason === "manual");
     if (!events.length) return { processed: 0, matched: 0, unallocated: 0 };
 
     // Idle records are observations, not work items; retain them for reports but don't ask the model to assign them.
