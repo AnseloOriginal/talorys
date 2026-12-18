@@ -136,7 +136,7 @@ export const CANCEL = Symbol("cancel");
 
 export const STRONG_PASSWORD = "correct-horse-Battery-9";
 
-/** Simulates a healthy (or unhealthy) deployed Talorys behind pages.dev. */
+/** Simulates a healthy (or unhealthy) deployed Talorys behind workers.dev. */
 export function fakeSite(opts: { healthy?: boolean; failFirst?: number } = {}): FetchLike & { calls: string[] } {
   let failures = opts.failFirst ?? 0;
   const calls: string[] = [];
