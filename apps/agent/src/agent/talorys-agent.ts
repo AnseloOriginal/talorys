@@ -329,6 +329,46 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     this.services.settings.setJson(key, { id: scheduled.id });
   }
 
+  async refreshWeeklyReportSchedule(): Promise<void> {
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (existing?.id) {
+      try { await this.cancelSchedule(existing.id); } catch { /* Already fired or removed. */ }
+    }
+    this.services.settings.delete(WEEKLY_REPORT_KEY);
+    await this.ensureWeeklyReportSchedule();
+  }
+
+  async ensureWeeklyReportSchedule(): Promise<void> {
+    const settings = this.services.settings.get();
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (!settings.weeklyReport.enabled) {
+      if (existing?.id) {
+        try { await this.cancelSchedule(existing.id); } catch { /* Already fired. */ }
+      }
+      this.services.settings.delete(WEEKLY_REPORT_KEY);
+      return;
+    }
+    if (existing?.id && await this.getScheduleById(existing.id)) return;
+    const timezone = settings.timezone;
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+    const base = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")));
+    const names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const today = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(now).toLowerCase().slice(0, 3);
+    let delta = (names.indexOf(settings.weeklyReport.day) - names.indexOf(today) + 7) % 7;
+    let date = new Date(base + delta * 86400000).toISOString().slice(0, 10);
+    let at = parseLocalDateTime(date + "T" + settings.weeklyReport.time, timezone);
+    if (!at || Date.parse(at) <= now.getTime()) {
+      delta += 7;
+      date = new Date(base + delta * 86400000).toISOString().slice(0, 10);
+      at = parseLocalDateTime(date + "T" + settings.weeklyReport.time, timezone);
+    }
+    if (!at) throw new Error("Could not calculate the next weekly report time.");
+    const scheduled = await this.schedule<WeeklyReportPayload>(new Date(at), "runWeeklyReport", { reason: "scheduled" });
+    this.services.settings.setJson(WEEKLY_REPORT_KEY, { id: scheduled.id });
+  }
+
   async runDailyPlanner(_payload: DailyPlannerPayload, schedule: { id: string }): Promise<void> {
     const existing = this.services.settings.getJson<{ id: string }>(DAILY_PLAN_KEY);
     if (existing?.id && existing.id !== schedule.id) return;
