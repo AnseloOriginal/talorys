@@ -1,6 +1,5 @@
 import {
   availabilityOverrideUpdateSchema,
-  settingsUpdateSchema,
   workScheduleSchema,
 } from "@talorys/shared";
 import { Hono } from "hono";
