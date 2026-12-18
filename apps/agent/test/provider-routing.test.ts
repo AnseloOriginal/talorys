@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "../src/ai/provider";
-import { OpenAICompatibleProvider, ProviderRequestError } from "../src/ai/openai-compatible";
+import { ProviderRequestError } from "../src/ai/openai-compatible";
+import { AIProviderCredentials } from "../src/ai/credentials";
 import { ResilientAIProvider } from "../src/ai/router";
 import { inAgent } from "./helpers";
 
@@ -99,7 +100,7 @@ describe("AI provider routing and retries", () => {
 
   it("encrypts Groq and Gemini API credentials and never returns them in status", async () => {
     await inAgent(async (agent) => {
-      const service = agent.services.aiCredentials;
+      const service = new AIProviderCredentials(agent.services.db, "test-encryption-secret-0123456789abcdef0123456789abcdef");
       const secret = "gsk_test_secret_that_must_not_be_returned_123";
       expect(service.available).toBe(true);
       await service.set("groq", secret);
