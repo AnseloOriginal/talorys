@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, TALORYS_VERSION } from "@talorys/shared";
+import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, type WeeklyReportSettings, TALORYS_VERSION } from "@talorys/shared";
 import { Download, ExternalLink, LogOut, Monitor, Moon, Sun, Upload } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
 import { SemanticRecallCard } from "../components/SemanticRecallCard";
@@ -91,6 +91,7 @@ export default function SettingsPage() {
         <div className="space-y-8 animate-fade-in">
           {tab === "General" && <GeneralTab settings={settings} />}
           {tab === "General" && <WorkScheduleCard schedule={settings.workSchedule} />}
+          {tab === "General" && <WeeklyReportCard settings={settings.weeklyReport} />}
           {tab === "General" && <PushNotificationsCard />}
           {tab === "General" && <ChatAlertsCard />}
           {tab === "AI" && <AiTab settings={settings} />}
@@ -573,6 +574,34 @@ function PrivacyTab() {
         loading={clear.isPending || clearActivity.isPending}
       />
     </>
+  );
+}
+
+function WeeklyReportCard({ settings }: { settings: WeeklyReportSettings }) {
+  const save = useSaveSettings();
+  return (
+    <Section title="Weekly productivity summary">
+      <p className="px-5 pb-3 text-xs leading-5 text-fg-muted">
+        Talorys can send a weekly notification with completed tasks, observed computer activity, project allocation and overdue work. This report is optional and disabled by default.
+      </p>
+      <Row label="Generate weekly summary" hint="The report is delivered as a notification; detailed metrics remain available on the Productivity reports page.">
+        <Switch checked={settings.enabled} onChange={(enabled) => save.mutate({ weeklyReport: { enabled } })} label="Enable weekly summary" />
+      </Row>
+      <Row label="Delivery day">
+        <Select value={settings.day} onChange={(e) => save.mutate({ weeklyReport: { day: e.target.value as WeeklyReportSettings["day"] } })}>
+          <option value="mon">Monday</option>
+          <option value="tue">Tuesday</option>
+          <option value="wed">Wednesday</option>
+          <option value="thu">Thursday</option>
+          <option value="fri">Friday</option>
+          <option value="sat">Saturday</option>
+          <option value="sun">Sunday</option>
+        </Select>
+      </Row>
+      <Row label="Delivery time" hint="Uses your configured Talorys timezone.">
+        <Input type="time" value={settings.time} onChange={(e) => save.mutate({ weeklyReport: { time: e.target.value } })} />
+      </Row>
+    </Section>
   );
 }
 
