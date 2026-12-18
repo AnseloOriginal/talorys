@@ -2,7 +2,7 @@ use futures_util::StreamExt;
 use reqwest::{Client, Method, RequestBuilder, Url};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::State;
 use tokio_util::sync::CancellationToken;
@@ -13,6 +13,24 @@ struct DesktopStreamRegistry {
 }
 
 const DEFAULT_API_BASE_URL: &str = "https://talorys.anselgames2021.workers.dev";
+const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
+static HTTP_CLIENT: OnceLock<Client> = OnceLock::new();
+
+fn http_client() -> Result<Client, String> {
+    if let Some(client) = HTTP_CLIENT.get() {
+        return Ok(client.clone());
+    }
+    let client = Client::builder()
+        .timeout(Duration::from_secs(180))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|error| format!("Could not initialize network client: {error}"))?;
+    let _ = HTTP_CLIENT.set(client);
+    HTTP_CLIENT
+        .get()
+        .cloned()
+        .ok_or_else(|| "Could not initialize network client.".to_string())
+}
 
 fn api_base_url() -> &'static str {
     match option_env!("TALORYS_API_URL") {
@@ -79,14 +97,7 @@ fn desktop_request_builder(
     }
     let method = Method::from_bytes(method.as_bytes()).map_err(|_| "Invalid HTTP method".to_string())?;
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(180))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| format!("Could not initialize network client: {error}"))?;
-
-    let mut request = client
-        .request(method, url)
+    let mut request = http_client()?.request(method, url)
         .header("x-talorys-client", "desktop")
         .header("x-talorys-request", "1")
         .header("accept", "application/json, text/event-stream");
@@ -113,14 +124,16 @@ async fn desktop_api_request(
         .await
         .map_err(network_error)?;
     let status = response.status().as_u16();
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("Could not read the Talorys response: {error}"))?;
-    if bytes.len() > 8 * 1024 * 1024 {
-        return Err("The Talorys response was larger than the desktop client allows.".into());
+    let mut stream = response.bytes_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|error| format!("Could not read the Talorys response: {error}"))?;
+        if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err("The Talorys response was larger than the desktop client allows.".into());
+        }
+        bytes.extend_from_slice(&chunk);
     }
-    let body = String::from_utf8(bytes.to_vec())
+    let body = String::from_utf8(bytes)
         .map_err(|_| "Talorys returned a non-text response.".to_string())?;
     Ok(DesktopApiResponse { status, body })
 }
@@ -171,7 +184,7 @@ async fn desktop_api_stream(
             let Some(chunk) = next else { break };
             let bytes = chunk.map_err(|error| format!("The Talorys chat stream failed: {error}"))?;
             total += bytes.len();
-            if total > 8 * 1024 * 1024 {
+            if total > MAX_RESPONSE_BYTES {
                 return Err("The Talorys chat response was larger than the desktop client allows.".into());
             }
             on_chunk
