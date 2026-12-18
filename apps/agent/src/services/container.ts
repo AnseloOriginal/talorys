@@ -31,6 +31,7 @@ import { EventIngestionService } from "../events/ingestion";
 import { AIProviderCredentials } from "../ai/credentials";
 import { ActivityRepository } from "../db/repositories/activity";
 import { ActivityIntelligenceService } from "./activity-intelligence";
+import { AvailabilityService } from "./availability";
 import type { AIProvider } from "../ai/provider";
 
 /** All data services for the single owner, bound to one Durable Object's storage. */
@@ -69,6 +70,7 @@ export interface Services {
   aiCredentials: AIProviderCredentials;
   activityRecords: ActivityRepository;
   activityIntelligence: ActivityIntelligenceService;
+  availability: AvailabilityService;
 }
 
 export interface EventServiceHooks {
@@ -116,6 +118,7 @@ export function createServices(
 
   const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
   const activityRecords = new ActivityRepository(db);
+  const availability = new AvailabilityService(db, settings);
   const eventSourcesRepo = new EventSourceRepository(db);
   const eventsRepo = new EventRepository(db);
   const eventRulesRepo = new EventRuleRepository(db);
@@ -205,5 +208,6 @@ export function createServices(
     aiCredentials,
     activityRecords,
     activityIntelligence,
+    availability,
   };
 }
