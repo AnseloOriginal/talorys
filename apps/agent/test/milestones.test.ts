@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { client, inAgent, loggedIn } from "./helpers";
+import { inAgent, loggedIn } from "./helpers";
 
 describe("project milestones and task hierarchy", () => {
   it("creates milestones, attaches tasks and subtasks, computes progress, and preserves project boundaries", async () => {
