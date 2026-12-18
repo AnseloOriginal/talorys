@@ -51,8 +51,9 @@ export interface AuthSecrets {
  * Durable Object. Resetting the password via the CLI replaces the secret,
  * which changes its fingerprint: the override is discarded and all sessions revoked.
  *
- * Session tokens are random 256-bit values held only in an HttpOnly cookie. The
- * database stores HMAC(SESSION_SECRET, token), so a storage leak cannot be replayed.
+ * Session tokens are random 256-bit values. Browser sessions are held in an HttpOnly
+ * cookie; the desktop client receives its own token after password verification.
+ * The database stores HMAC(SESSION_SECRET, token), never the raw token.
  */
 export class AuthService {
   constructor(
