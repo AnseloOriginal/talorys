@@ -30,7 +30,8 @@ function textValue(data: Record<string, unknown>, ...keys: string[]): string | n
 function isIdle(bucketClient: string, bucketType: string, data: Record<string, unknown>): boolean {
   const watcher = `${bucketClient} ${bucketType}`.toLowerCase();
   const status = String(data.status ?? data.state ?? "").toLowerCase();
-  return watcher.includes("afk") || status === "afk" || status === "idle" || status === "inactive";
+  if (watcher.includes("afk")) return status === "afk" || status === "idle" || status === "inactive";
+  return status === "afk" || status === "idle" || status === "inactive";
 }
 
 export class ActivityRepository {
