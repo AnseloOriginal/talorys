@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cacheApiResponse, canCachePath, offlineRead } from "../src/lib/offline-data";
 import { cacheResponse, setMeta, storeEntities } from "../src/lib/local-store";
 
-const { task, project } = vi.hoisted(() => ({
+const { task, project, localState } = vi.hoisted(() => ({
   task: {
     id: "task-1",
     title: "Finish offline dashboard",
@@ -23,6 +23,7 @@ const { task, project } = vi.hoisted(() => ({
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
   },
+  localState: { tasks: [] as unknown[], projects: [] as unknown[] },
 }));
 
 vi.mock("../src/lib/local-store", () => ({
@@ -30,7 +31,7 @@ vi.mock("../src/lib/local-store", () => ({
   getMeta: vi.fn(async (key: string) => key === "snapshot-loaded" ? true : undefined),
   getEntity: vi.fn(),
   hasEntityState: vi.fn(async () => true),
-  listEntities: vi.fn(async (entity: string) => entity === "task" ? [task] : entity === "project" ? [project] : []),
+  listEntities: vi.fn(async <T>(entity: string) => (entity === "task" ? localState.tasks : entity === "project" ? localState.projects : []) as T[]),
   queueEntityMutation: vi.fn(),
   readCachedResponse: vi.fn(async (path: string) => path === "/settings" ? { timezone: "UTC" } : undefined),
   setMeta: vi.fn(),
@@ -50,7 +51,11 @@ describe("offline API cache policy", () => {
 });
 
 describe("offline today overview", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localState.tasks = [task];
+    localState.projects = [project];
+  });
 
   it("reconstructs the dashboard from local tasks and projects without a cached /today response", async () => {
     const result = await offlineRead<{
@@ -71,6 +76,43 @@ describe("offline today overview", () => {
         last_activity_at: project.updated_at,
       }),
     ]);
+  });
+});
+
+describe("offline task categories", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localState.tasks = [task];
+    localState.projects = [project];
+  });
+
+  it("keeps a task added for today in Today and All Open before it syncs", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-18T09:00:00.000Z"));
+    try {
+      const taskAddedForToday = {
+        ...task,
+        id: "offline-today-task",
+        title: "Prepare today's work",
+        status: "todo" as const,
+        due_at: "2026-12-18T23:59:59.999Z",
+      };
+      localState.tasks = [taskAddedForToday];
+
+      const today = await offlineRead<{ tasks: { id: string }[]; counts: { today: number } }>(
+        "/tasks/categories?category=today&limit=200",
+      );
+      const open = await offlineRead<{ tasks: { id: string }[]; counts: { open: number } }>(
+        "/tasks/categories?category=open&limit=200",
+      );
+
+      expect(today?.tasks.map((item) => item.id)).toEqual(["offline-today-task"]);
+      expect(today?.counts.today).toBe(1);
+      expect(open?.tasks.map((item) => item.id)).toEqual(["offline-today-task"]);
+      expect(open?.counts.open).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
