@@ -50,9 +50,12 @@ export default function PlannerPage() {
         method: "POST",
         body: { date, ...input },
       }),
-    onSuccess: (result) => queryClient.setQueryData<DailyPlan | null>(queryKey, (current) =>
-      current ? { ...current, feedback: result.feedback } : current,
-    ),
+    onSuccess: (result, input) => {
+      queryClient.setQueryData<DailyPlan | null>(queryKey, (current) =>
+        current ? { ...current, feedback: result.feedback } : current,
+      );
+      if (input.outcome === "deferred") generate.mutate();
+    },
   });
 
   const data = plan.data;
