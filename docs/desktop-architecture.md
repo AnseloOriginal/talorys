@@ -1,6 +1,6 @@
 # Desktop application architecture and delivery plan
 
-Status: core desktop transport and authentication have been implemented on the feature branch. Windows CI and real-device acceptance tests still need to pass before this is considered release-ready.
+Status: merged into `main`. The Windows Tauri bundle, lint, typecheck, build, unit/packaging tests, Playwright E2E suite and real-account smoke test passed in GitHub Actions. The installer artifact is available from the successful [CI workflow run](https://github.com/AnseloOriginal/talorys/actions/runs/50391379032). Automated CI does not replace manual acceptance on each target device; keep the device-specific checks below as a release checklist.
 
 ## Decisions
 
@@ -16,7 +16,9 @@ Status: core desktop transport and authentication have been implemented on the f
 ## Request flow
 
 Browser:
-`React -> relative /api -> Pages Function -> private Worker -> Durable Object`
+`React -> same-origin /api -> Talorys Worker -> Durable Object`
+
+The standard production deployment serves the frontend and API from one Worker. The Pages Function proxy is retained for local development and legacy deployments; it is not required by the current production architecture.
 
 Desktop:
 `React -> Tauri invoke -> Rust reqwest client -> HTTPS Talorys Worker -> Durable Object`
@@ -36,6 +38,10 @@ To build the desktop client for another Talorys deployment, set `TALORYS_API_URL
 6. Offline access uses the existing local-session freshness window. Revocation cannot be discovered while disconnected; it is enforced on the next online session/request.
 
 The browser still uses its existing HttpOnly SameSite cookie path. The desktop token is not OS-keychain protected in this first functional implementation.
+
+## ActivityWatch integration
+
+The desktop app includes an opt-in ActivityWatch collector. Install and start ActivityWatch separately; its local service must be reachable at `http://127.0.0.1:5600`. In Talorys Desktop, open **Settings → Privacy → ActivityWatch computer activity** to enable collection/upload and choose 7-, 30- or 90-day retention. The collector uses the Tauri/Rust backend to read ActivityWatch; browser builds do not read the local ActivityWatch service. See [ActivityWatch setup](activitywatch.md) for installation, verification and privacy details.
 
 ## Offline behaviour
 
@@ -58,7 +64,7 @@ The Worker applies mutations in deterministic client-timestamp order with idempo
 3. **Offline integration:** implemented first-session snapshot bootstrap and retained the existing IndexedDB offline CRUD.
 4. **Sync reliability:** retained ordered/idempotent outbox processing and snapshot refresh; requires automated acceptance tests against a real Worker before release.
 5. **Connectivity UX:** offline status and pending work indicator are visible; queued sync retries at startup/reconnect and can be retried manually.
-6. **CI/release:** pull-request CI and a Windows Tauri bundle job are configured. Installer build and end-to-end online/offline checks must pass before merge.
+6. **CI/release:** merged to `main`; Windows Tauri bundle, full CI test job and real-account smoke test passed for the merge commit. The Windows bundle was uploaded as a workflow artifact. Manual checks on a clean Windows installation and any other supported target remain useful.
 
 ## Acceptance checklist
 
@@ -74,7 +80,9 @@ The Worker applies mutations in deterministic client-timestamp order with idempo
 - [ ] Logout clears local private data and revokes the desktop session.
 - [ ] Remote session revocation is enforced on the next online request.
 - [ ] Chat and server-only features explain that a connection is required.
-- [ ] Windows installer builds in CI and passes online/offline smoke tests.
+- [x] Windows Tauri bundle builds in CI and the workflow artifact uploads successfully.
+- [x] Automated Playwright E2E suite and real-account smoke test pass in CI.
+- [ ] Manually install the generated Windows bundle on a clean target device and verify first launch, login, restart persistence and offline/reconnect behaviour.
 
 ## Known limitations
 

@@ -34,6 +34,8 @@ Usage accounting records provider, model, capability, retries, failures and usag
 
 ## Automatic activity intelligence
 
+For end-user setup, install and start ActivityWatch separately, then enable **Settings → Privacy → ActivityWatch computer activity** in Talorys Desktop. ActivityWatch must be running locally at `http://127.0.0.1:5600`. See [the ActivityWatch setup guide](activitywatch.md).
+
 Desktop app connects to ActivityWatch on loopback through the Tauri/Rust backend; the browser must not access the local service directly. ActivityWatch is a local source, not a public endpoint. Collection and upload are opt-in, disabled by default, and must stop when consent is withdrawn. The owner can choose 7/30/90-day activity-history retention or delete all collected activity.
 
 Collector obtains application/window/browser/idle events where available, normalizes and deduplicates time intervals, tracks source bucket/cursor/watermark, handles gaps and clock changes, and batches uploads. It must avoid counting overlapping watchers twice. Keep raw events only under configurable retention; derived aggregates remain available longer. The user explicitly permits upload to AI providers, but UI must still show collection categories, provider routing, retention and deletion controls.
