@@ -285,7 +285,7 @@ async function localEntityRead<T>(path: string): Promise<T | undefined> {
       return (milestone ? { milestone } : undefined) as T | undefined;
     }
   }
-  if (collection === "projects" && parts[2] === "milestones" && id) {
+  if (collection === "projects" && parts[3] === "milestones" && id) {
     const milestones = (await listEntities<Milestone>("milestone")).filter((milestone) => milestone.project_id === decodeURIComponent(id));
     const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
     if (!(await hasEntityState("milestone")) && !snapshotLoaded) return undefined;
