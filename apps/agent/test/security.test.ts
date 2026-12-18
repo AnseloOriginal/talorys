@@ -90,7 +90,10 @@ describe("authentication boundary", () => {
     expect(Date.parse(result.expires_at)).toBeGreaterThan(Date.now());
 
     const desktop = bearer(result.token);
-    const call = (path: string, init: Parameters<typeof desktop.call>[1] = {}) =>
+    const call = (
+      path: string,
+      init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+    ) =>
       desktop.call(path, {
         ...init,
         headers: {
