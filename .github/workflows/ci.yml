@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: talorys-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -41,9 +45,19 @@ jobs:
           node-version: 22
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install prebuilt Tauri CLI
+        uses: taiki-e/install-action@v2
+        with:
+          tool: tauri-cli@2.13.1
+          fallback: cargo-binstall
       - run: npm ci
-      - name: Install Tauri CLI
-        run: cargo install tauri-cli --version '^2' --locked
+      - name: Generate and verify Tauri icons
+        working-directory: apps/web/src-tauri
+        shell: bash
+        run: |
+          cargo tauri icon ../public/icon-512.png --output icons
+          test -f icons/icon.ico
+          test -f icons/32x32.png
       - name: Build bundled Tauri desktop application
         env:
           VITE_TALORYS_API_URL: ${{ vars.TALORYS_API_URL }}
