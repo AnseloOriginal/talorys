@@ -255,14 +255,18 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
         : `Workers AI configured (${DEFAULT_MODEL}${available === null ? ", availability not verifiable with this login" : ""})`,
     );
 
-    // The first deploy creates the SQLite Durable Object namespace via the v1 migration.
-    // Later deploys keep it (migrations are append-only), so data survives upgrades.
-    await ui.step(
-      workerExists ? "Updating agent backend" : "Provisioning persistent storage and deploying agent backend",
+    // This single deploy creates the SQLite Durable Object on first install and
+    // updates the existing Worker in place on later runs.
+    const deployment = await ui.step(
+      workerExists ? "Updating single Worker" : "Deploying single Worker",
       () => wrangler.deployWorker(join(dir, "agent", "wrangler.jsonc")),
-      () => "Agent backend deployed (private Worker + SQLite Durable Object)",
+      (result) => `Worker deployed (${result.deploymentUrl ?? "URL pending"})`,
     );
-    manifest = markStep(dir, { ...manifest, deployment_version: template.version }, "worker");
+    if (!deployment.deploymentUrl) {
+      throw new CliError("Cloudflare did not report a workers.dev URL for the deployment.", "Check that workers.dev is enabled for this Worker, then re-run the installer.");
+    }
+    const publicUrl = deployment.deploymentUrl;
+    manifest = markStep(dir, { ...manifest, deployment_version: template.version, public_url: publicUrl }, "worker");
 
     const pushKeys = needsPushKeys ? await generatePushKeys() : {};
     const extraSecrets: Record<string, string> = {
@@ -286,20 +290,9 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
     }
     manifest = markStep(dir, manifest, "secrets");
 
-    const deployment = await ui.step(
-      workerExists ? "Updating single Worker deployment" : "Deploying single Worker",
-      () => wrangler.deployWorker(join(dir, "agent", "wrangler.jsonc")),
-      (result) => `Worker deployed (${result.deploymentUrl ?? "URL pending"})`,
-    );
-    if (!deployment.deploymentUrl) {
-      throw new CliError("Cloudflare did not report a workers.dev URL for the deployment.", "Check that workers.dev is enabled for this Worker, then re-run the installer.");
-    }
-    const publicUrl = deployment.deploymentUrl;
-    manifest = markStep(dir, { ...manifest, public_url: publicUrl }, "worker");
-
     const checks = await ui.step(
       "Checking deployment health",
-      // TALORYS_TEST_VERIFY_ORIGIN exists only for the packaged-CLI test, which cannot reach a real pages.dev site.
+      // TALORYS_TEST_VERIFY_ORIGIN exists only for the packaged-CLI test, which cannot reach the real workers.dev site.
       (update) => verifyDeployment(process.env.TALORYS_TEST_VERIFY_ORIGIN ?? publicUrl, { fetch: deps.fetch, timeoutMs: opts.verifyTimeoutMs, onWait: update }),
       (c) => (c.every((x) => x.ok) ? "Frontend and API served by the Worker; deployment healthy" : "Health checks did not pass"),
     );
