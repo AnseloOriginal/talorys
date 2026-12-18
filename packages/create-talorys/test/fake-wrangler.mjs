@@ -4,8 +4,7 @@
 // every invocation, so tests can assert idempotency and failure recovery.
 //
 // Failure injection: state.failNext = { "<command key>": "<stderr text>" } fails
-// the next matching call once. Command keys: "deploy", "pages deploy",
-// "pages project create", "secret bulk", "whoami".
+// the next matching call once. Command keys: "deploy", "secret bulk", "whoami".
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 
 const statePath = process.env.FAKE_CF_STATE;
@@ -89,11 +88,12 @@ switch (key) {
       secrets: existing?.secrets ?? {},
       migrations: cfg.migrations,
       workers_dev: cfg.workers_dev,
+      assets: cfg.assets,
       vars: cfg.vars,
       deploys: (existing?.deploys ?? 0) + 1,
       durableObjectData: existing?.durableObjectData ?? "owner-data",
     };
-    console.log(`Uploaded ${cfg.name}\nCurrent Version ID: 11111111-2222-3333-4444-555555555555`);
+    console.log(`Uploaded ${cfg.name}\nhttps://${cfg.name}.example.workers.dev\nCurrent Version ID: 11111111-2222-3333-4444-555555555555`);
     break;
   }
   case "pages project list":
