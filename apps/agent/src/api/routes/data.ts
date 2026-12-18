@@ -68,13 +68,13 @@ dataRoutes.get("/tasks", (c) => {
 
 // Dashboard categories have their own contract so existing `view` consumers keep their filters.
 dataRoutes.get("/tasks/categories", (c) => {
-  const { category, project_id, limit, offset } = query(c, taskCategoryQuerySchema);
+  const { category, project_id, milestone_id, limit, offset } = query(c, taskCategoryQuerySchema);
   const s = c.env.agent.services;
   const at = new Date();
   const bounds = { now: at.toISOString(), nextDay: localDayBounds(s.settings.get().timezone, at).end };
   return c.json({
-    tasks: s.tasks.listCategory(category, bounds, limit, project_id, offset),
-    counts: s.tasks.counts(bounds, project_id),
+    tasks: s.tasks.listCategory(category, bounds, limit, project_id, offset, milestone_id),
+    counts: s.tasks.counts(bounds, project_id, milestone_id),
   });
 });
 
