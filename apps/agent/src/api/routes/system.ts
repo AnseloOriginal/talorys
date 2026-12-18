@@ -96,7 +96,7 @@ systemRoutes.get("/system", (c) => {
     installation_id: c.env.env.TALORYS_INSTALLATION_ID ?? null,
     schema_version: schemaVersion(s.db),
     ai_binding: !!c.env.env.AI,
-    ai_provider: c.env.agent.aiProvider()?.id ?? "none",
+    ai_provider: s.settings.get().aiRouting.chat.provider,
     environment: c.env.env.TALORYS_ENV === "development" ? "development" : "production",
   });
 });
