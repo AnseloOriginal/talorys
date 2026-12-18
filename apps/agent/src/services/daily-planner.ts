@@ -5,7 +5,7 @@ import { now } from "../db/database";
 import { type AvailabilityService } from "./availability";
 import type { ActivityRepository } from "../db/repositories/activity";
 import type { MilestoneRepository } from "../db/repositories/milestones";
-import type { NoteRepository, ProjectRepository } from "../db/repositories/notes";
+import type { ProjectRepository } from "../db/repositories/notes";
 import type { TaskRepository } from "../db/repositories/tasks";
 import type { SettingsService } from "./settings";
 import type { UsageService, ActivityLog } from "./usage";
