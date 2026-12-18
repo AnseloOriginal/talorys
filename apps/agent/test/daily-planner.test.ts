@@ -97,7 +97,7 @@ describe("daily planning", () => {
             ...DEFAULT_WORK_SCHEDULE,
             days: Object.fromEntries(
               Object.entries(DEFAULT_WORK_SCHEDULE.days).map(([day]) => [day, { enabled: false, windows: [] }]),
-            ) as typeof DEFAULT_WORK_SCHEDULE.days,
+            ) as unknown as typeof DEFAULT_WORK_SCHEDULE.days,
           },
         });
         const task = s.tasks.create({ title: "Must remain unscheduled", estimated_minutes: 30 });
