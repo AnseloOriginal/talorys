@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agentStub, BASE, client, freshIp, inAgent, loggedIn, password } from "./helpers";
+import { agentStub, BASE, bearer, client, freshIp, inAgent, loggedIn, password } from "./helpers";
 
 const PRIVATE_ROUTES: [string, string][] = [
   ["GET", "/api/conversations"],
