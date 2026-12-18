@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inAgent } from "./helpers";
+import { inAgent, loggedIn } from "./helpers";
 
 describe("ActivityWatch ingestion and classification", () => {
   it("deduplicates bucket events, matches work and reports active versus idle time", async () => {
@@ -75,6 +75,57 @@ describe("ActivityWatch ingestion and classification", () => {
         s.tasks.delete(task.id);
         s.milestones.delete(milestone.id);
         s.projects.delete(project.id);
+      }
+    });
+  });
+
+  it("requires explicit consent before accepting ActivityWatch uploads", async () => {
+    const owner = await loggedIn();
+    const event = {
+      bucket_id: "aw-watcher-window_consent-test",
+      bucket_client: "aw-watcher-window",
+      bucket_type: "currentwindow",
+      event_id: "1",
+      timestamp: new Date().toISOString(),
+      duration: 10,
+      data: { app: "Editor", title: "Consent test" },
+    };
+    try {
+      const denied = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
+      expect(denied.status).toBe(403);
+      await owner.call("/api/settings", { method: "PATCH", body: { activityWatch: { enabled: true } } });
+      const accepted = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
+      expect(accepted.status).toBe(202);
+      const status = await owner.json("/api/productivity/activity/status");
+      expect(status).toMatchObject({ enabled: true, total: 1, retention_days: 30 });
+    } finally {
+      // This test opts in and uploads a record; leave the isolated test agent clean.
+      await owner.call("/api/productivity/activity", { method: "DELETE", body: { confirm: "DELETE" } });
+    }
+  });
+
+  it("prunes expired activity and supports owner-requested deletion", async () => {
+    await inAgent((agent) => {
+      const s = agent.services;
+      const bucket = "aw-watcher-window_retention-" + crypto.randomUUID();
+      const oldEvent = {
+        bucket_id: bucket,
+        bucket_client: "aw-watcher-window",
+        bucket_type: "currentwindow",
+        event_id: "old",
+        timestamp: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        duration: 30,
+        data: { app: "Editor", title: "Old work" },
+      };
+      const recentEvent = { ...oldEvent, event_id: "recent", timestamp: new Date().toISOString() };
+      try {
+        expect(s.activityRecords.ingest([oldEvent, recentEvent]).inserted).toBe(2);
+        expect(s.activityRecords.pruneBefore(new Date(Date.now() - 86_400_000).toISOString())).toBe(1);
+        expect(s.activityRecords.status().total).toBe(1);
+        expect(s.activityRecords.clearAll()).toBe(1);
+        expect(s.activityRecords.status().total).toBe(0);
+      } finally {
+        s.db.run("DELETE FROM tal_activity_events WHERE bucket_id = ?", bucket);
       }
     });
   });

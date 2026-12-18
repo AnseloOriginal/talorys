@@ -1,4 +1,4 @@
-import { AI_CAPABILITIES, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, DEFAULT_WORK_SCHEDULE, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
+import { AI_CAPABILITIES, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, DEFAULT_WORK_SCHEDULE, DEFAULT_ACTIVITY_WATCH, DEFAULT_WEEKLY_REPORT, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
 import type { z } from "zod";
 import { type Database, now } from "../db/database";
 import { ValidationError } from "../api/errors";
@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   webSearch: { ...DEFAULT_WEB_SEARCH },
   aiRouting: DEFAULT_AI_ROUTING,
   workSchedule: DEFAULT_WORK_SCHEDULE,
+  activityWatch: DEFAULT_ACTIVITY_WATCH,
+  weeklyReport: DEFAULT_WEEKLY_REPORT,
 };
 
 const SETTINGS_KEY = "app.settings";
@@ -48,6 +50,8 @@ export class SettingsService {
         }];
       })),
       workSchedule: stored.workSchedule ?? DEFAULT_WORK_SCHEDULE,
+      activityWatch: { ...DEFAULT_ACTIVITY_WATCH, ...(stored.activityWatch ?? {}) },
+      weeklyReport: { ...DEFAULT_WEEKLY_REPORT, ...(stored.weeklyReport ?? {}) },
     };
     const parsed = settingsSchema.safeParse(merged);
     if (parsed.success) return parsed.data;
@@ -66,6 +70,8 @@ export class SettingsService {
       limits: { ...current.limits, ...stripUndefined(parsedPatch.data.limits ?? {}) },
       memoryHistory: { ...current.memoryHistory, ...stripUndefined(parsedPatch.data.memoryHistory ?? {}) },
       webSearch: { ...current.webSearch, ...stripUndefined(parsedPatch.data.webSearch ?? {}) },
+      activityWatch: { ...current.activityWatch, ...stripUndefined(parsedPatch.data.activityWatch ?? {}) },
+      weeklyReport: { ...current.weeklyReport, ...stripUndefined(parsedPatch.data.weeklyReport ?? {}) },
       aiRouting: Object.fromEntries(AI_CAPABILITIES.map((capability) => [
         capability,
         { ...current.aiRouting[capability], ...stripUndefined(parsedPatch.data.aiRouting?.[capability] ?? {}) },

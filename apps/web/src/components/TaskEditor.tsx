@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { TASK_PRIORITIES, type Task, type TaskPriority, zonedTimeToUtc } from "@talorys/shared";
 import { ArrowUpRight, Trash2 } from "lucide-react";
@@ -25,7 +26,11 @@ function localInputToIso(value: string, tz: string): string | null {
 export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: () => void; tz: string }) {
   const { t } = useI18n();
   const projects = useProjects();
-  const [form, setForm] = useState({ title: "", description: "", priority: "medium" as TaskPriority, status: "todo" as Task["status"], due: "", project_id: "" });
+  const taskOptions = useQuery({
+    queryKey: ["tasks", "parent-selector"],
+    queryFn: () => api<{ tasks: Task[] }>("/tasks?status=all&limit=500"),
+  });
+  const [form, setForm] = useState({ title: "", description: "", priority: "medium" as TaskPriority, status: "todo" as Task["status"], due: "", project_id: "", parent_task_id: "" });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [lastId, setLastId] = useState<string | null>(null);
   if (task && task.id !== lastId) {
@@ -37,6 +42,7 @@ export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: 
       status: task.status,
       due: toLocalInput(task.due_at, tz),
       project_id: task.project_id ?? "",
+      parent_task_id: task.parent_task_id ?? "",
     });
   }
   const close = () => {
@@ -55,10 +61,24 @@ export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: 
           // Keep the original instant when the minute-only editor did not change it.
           due_at: form.due === toLocalInput(task!.due_at, tz) ? undefined : localInputToIso(form.due, tz),
           project_id: form.project_id || null,
+          parent_task_id: form.parent_task_id || null,
         },
       }),
     { invalidate: taskDataKeys, success: t("tasks.saved"), onSuccess: close },
   );
+  const descendantIds = new Set<string>();
+  if (task && taskOptions.data?.tasks) {
+    const queue = [task.id];
+    while (queue.length) {
+      const parentId = queue.shift()!;
+      for (const candidate of taskOptions.data.tasks) {
+        if (candidate.parent_task_id === parentId && !descendantIds.has(candidate.id)) {
+          descendantIds.add(candidate.id);
+          queue.push(candidate.id);
+        }
+      }
+    }
+  }
   const remove = useApiMutation(() => api(`/tasks/${task!.id}`, { method: "DELETE" }), {
     invalidate: taskDataKeys,
     success: t("tasks.deleted"),
@@ -110,6 +130,22 @@ export function TaskEditor({ task, onClose, tz }: { task: Task | null; onClose: 
                 {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{t(PRIORITY_KEYS[p])}</option>)}
               </Select>
             </div>
+          </div>
+          <div>
+            <Label htmlFor="task-parent" hint={t("tasks.parentTaskHint")}>{t("tasks.parentTask")}</Label>
+            <Select
+              id="task-parent"
+              value={form.parent_task_id}
+              onChange={(e) => setForm({ ...form, parent_task_id: e.target.value })}
+            >
+              <option value="">{t("tasks.noParentTask")}</option>
+              {(taskOptions.data?.tasks ?? [])
+                .filter((candidate) => candidate.id !== task?.id
+                  && !descendantIds.has(candidate.id)
+                  && candidate.project_id === (form.project_id || null)
+                  && candidate.parent_task_id !== task?.id)
+                .map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
+            </Select>
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

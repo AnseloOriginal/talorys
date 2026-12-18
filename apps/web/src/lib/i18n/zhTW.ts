@@ -35,6 +35,7 @@ export const zhTW = {
   "nav.events": "事件",
   "nav.reports": "報告",
   "nav.planner": "規劃",
+  "nav.projects": "專案",
   "nav.settings": "設定",
   "nav.lock": "鎖定",
 
@@ -117,6 +118,9 @@ export const zhTW = {
   "tasks.fieldPriority": "優先順序",
   "tasks.fieldDue": "截止日期",
   "tasks.fieldProject": "專案",
+  "tasks.parentTask": "上層任務",
+  "tasks.noParentTask": "沒有上層任務",
+  "tasks.parentTaskHint": "選填。將此任務歸入較大的任務。",
   "tasks.optional": "選填",
   "tasks.noProject": "無",
   "tasks.deleteTitle": "刪除任務？",

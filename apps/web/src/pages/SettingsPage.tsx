@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
-import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, TALORYS_VERSION } from "@talorys/shared";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, type WeeklyReportSettings, TALORYS_VERSION } from "@talorys/shared";
 import { Download, ExternalLink, LogOut, Monitor, Moon, Sun, Upload } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
 import { SemanticRecallCard } from "../components/SemanticRecallCard";
@@ -91,6 +91,7 @@ export default function SettingsPage() {
         <div className="space-y-8 animate-fade-in">
           {tab === "General" && <GeneralTab settings={settings} />}
           {tab === "General" && <WorkScheduleCard schedule={settings.workSchedule} />}
+          {tab === "General" && <WeeklyReportCard settings={settings.weeklyReport} />}
           {tab === "General" && <PushNotificationsCard />}
           {tab === "General" && <ChatAlertsCard />}
           {tab === "AI" && <AiTab settings={settings} />}
@@ -108,7 +109,7 @@ export default function SettingsPage() {
 function useSaveSettings() {
   const { t } = useI18n();
   const qc = useQueryClient();
-  type Patch = Partial<Omit<Settings, "limits" | "memoryHistory">> & { limits?: Partial<Limits>; memoryHistory?: Partial<MemoryHistorySettings> };
+  type Patch = Partial<Omit<Settings, "limits" | "memoryHistory" | "activityWatch" | "weeklyReport">> & { limits?: Partial<Limits>; memoryHistory?: Partial<MemoryHistorySettings>; activityWatch?: Partial<Settings["activityWatch"]>; weeklyReport?: Partial<Settings["weeklyReport"]> };
   return useApiMutation((patch: Patch) => api<{ settings: Settings }>("/settings", { method: "PATCH", body: patch }), {
     success: t("settings.saved"),
     onSuccess: (r, patch) => {
@@ -472,7 +473,11 @@ function PrivacyTab() {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
-  const [confirm, setConfirm] = useState<"history" | "memories" | null>(null);
+  const [confirm, setConfirm] = useState<"history" | "memories" | "activity" | null>(null);
+  const { data: settings } = useSettings();
+  const saveSettings = useSaveSettings();
+  const activityStatus = useQuery({ queryKey: ["activitywatch-status"], queryFn: () => api<{ enabled: boolean; retention_days: number; total: number; pending: number; latest_event_at: string | null }>("/productivity/activity/status"), refetchInterval: 60_000 });
+  const clearActivity = useApiMutation(() => api<{ deleted: number }>("/productivity/activity", { method: "DELETE", body: { confirm: "DELETE" } }), { invalidate: [["activitywatch-status"], ["activity-unallocated"], ["productivity-report"]], success: "Activity history deleted", onSuccess: () => setConfirm(null) });
   const clear = useApiMutation(
     (what: "history" | "memories") => api(what === "history" ? "/conversations" : "/memories", { method: "DELETE", body: { confirm: "DELETE" } }),
     {
@@ -512,6 +517,25 @@ function PrivacyTab() {
 
   return (
     <>
+      <Section title="ActivityWatch computer activity">
+        <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
+          ActivityWatch runs locally on this computer. When enabled, the desktop app uploads watcher data such as application names, window titles, browser activity/URLs and idle/AFK signals to your Talorys server for project/task matching and reports. If AI categorization is configured, relevant activity details may also be sent to the selected AI provider. This can reveal sensitive work and browsing context. It is optional and starts disabled.
+        </div>
+        <Row label="Collect and upload computer activity" hint="Only enable this on a device and account where you are comfortable recording app and window activity. Disabling it stops new uploads on the next desktop poll.">
+          <Switch checked={settings?.activityWatch.enabled ?? false} onChange={(enabled) => saveSettings.mutate({ activityWatch: { enabled } })} label="Allow ActivityWatch collection and upload" />
+        </Row>
+        <Row label="Activity history retention" hint="Activity records older than this are automatically deleted. This also limits how far back activity-based reports can go.">
+          <Select value={String(settings?.activityWatch.retentionDays ?? 30)} onChange={(e) => saveSettings.mutate({ activityWatch: { retentionDays: Number(e.target.value) as 7 | 30 | 90 } })}>
+            <option value="7">7 days</option>
+            <option value="30">30 days</option>
+            <option value="90">90 days</option>
+          </Select>
+        </Row>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-fg-muted">
+          <span>{activityStatus.data ? activityStatus.data.total + " stored event(s) · " + activityStatus.data.pending + " awaiting classification" + (activityStatus.data.latest_event_at ? " · Latest " + new Date(activityStatus.data.latest_event_at).toLocaleString() : "") : "Activity history status unavailable"}</span>
+          <Button size="sm" variant="outline" className="text-danger" onClick={() => setConfirm("activity")}>Delete Talorys activity history</Button>
+        </div>
+      </Section>
       <Section title={t("settings.sectionYourData")}>
         <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
           {t("settings.yourDataExplain")}
@@ -542,14 +566,42 @@ function PrivacyTab() {
       </Section>
       <ConfirmDialog
         open={!!confirm}
-        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : t("settings.clearAllMemoriesTitle")}
-        message={t("settings.irreversibleBackupHint")}
-        confirmLabel={confirm === "history" ? t("settings.deleteAll") : t("settings.clearAll")}
+        title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : confirm === "memories" ? t("settings.clearAllMemoriesTitle") : "Delete all Talorys activity history?"}
+        message={confirm === "activity" ? "This permanently deletes ActivityWatch events and classifications stored by Talorys. It does not delete ActivityWatch’s own local database. This cannot be undone." : t("settings.irreversibleBackupHint")}
+        confirmLabel={confirm === "history" ? t("settings.deleteAll") : confirm === "memories" ? t("settings.clearAll") : "Delete Talorys activity"}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => confirm && clear.mutate(confirm)}
-        loading={clear.isPending}
+        onConfirm={() => confirm === "activity" ? clearActivity.mutate(undefined) : confirm && clear.mutate(confirm)}
+        loading={clear.isPending || clearActivity.isPending}
       />
     </>
+  );
+}
+
+function WeeklyReportCard({ settings }: { settings: WeeklyReportSettings }) {
+  const save = useSaveSettings();
+  return (
+    <Section title="Weekly productivity summary">
+      <p className="px-5 pb-3 text-xs leading-5 text-fg-muted">
+        Talorys can send a weekly notification with completed tasks, observed computer activity, project allocation and overdue work. This report is optional and disabled by default.
+      </p>
+      <Row label="Generate weekly summary" hint="The report is delivered as a notification; detailed metrics remain available on the Productivity reports page.">
+        <Switch checked={settings.enabled} onChange={(enabled) => save.mutate({ weeklyReport: { enabled } })} label="Enable weekly summary" />
+      </Row>
+      <Row label="Delivery day">
+        <Select value={settings.day} onChange={(e) => save.mutate({ weeklyReport: { day: e.target.value as WeeklyReportSettings["day"] } })}>
+          <option value="mon">Monday</option>
+          <option value="tue">Tuesday</option>
+          <option value="wed">Wednesday</option>
+          <option value="thu">Thursday</option>
+          <option value="fri">Friday</option>
+          <option value="sat">Saturday</option>
+          <option value="sun">Sunday</option>
+        </Select>
+      </Row>
+      <Row label="Delivery time" hint="Uses your configured Talorys timezone.">
+        <Input type="time" value={settings.time} onChange={(e) => save.mutate({ weeklyReport: { time: e.target.value } })} />
+      </Row>
+    </Section>
   );
 }
 

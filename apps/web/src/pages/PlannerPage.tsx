@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DailyPlan } from "@talorys/shared";
-import { CalendarClock, Clock3, RefreshCw, Sparkles } from "lucide-react";
+import { CalendarClock, Clock3, RefreshCw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNotice, PageHeader, Spinner } from "../components/ui";
 import { api } from "../lib/api";
 import { useTimezone } from "../hooks/queries";
@@ -42,6 +42,20 @@ export default function PlannerPage() {
   const generate = useMutation({
     mutationFn: () => api<{ plan: DailyPlan }>("/productivity/plan/generate", { method: "POST", body: { date } }),
     onSuccess: (result) => queryClient.setQueryData(queryKey, result.plan),
+  });
+
+  const feedback = useMutation({
+    mutationFn: (input: { task_id: string; outcome: "accepted" | "deferred" }) =>
+      api<{ feedback: Record<string, "accepted" | "deferred"> }>("/productivity/plan/feedback", {
+        method: "POST",
+        body: { date, ...input },
+      }),
+    onSuccess: (result) => {
+      queryClient.setQueryData<DailyPlan | null>(queryKey, (current) =>
+        current ? { ...current, feedback: result.feedback } : current,
+      );
+      generate.mutate();
+    },
   });
 
   const data = plan.data;
@@ -114,6 +128,14 @@ export default function PlannerPage() {
                           <span className="text-xs text-fg-subtle">{item.estimate_source === "observed_history" ? "Learned from activity" : item.estimate_source === "task_estimate" ? "Task estimate" : "Initial estimate"}</span>
                         </div>
                         {item.rationale && <p className="mt-2 text-xs leading-5 text-fg-muted">{item.rationale}</p>}
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <Button size="sm" variant={data.feedback?.[item.task_id] === "accepted" ? "primary" : "outline"} disabled={feedback.isPending || generate.isPending || data.feedback?.[item.task_id] === "accepted"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "accepted" })}>
+                            <ThumbsUp className="h-3.5 w-3.5" /> Useful
+                          </Button>
+                          <Button size="sm" variant={data.feedback?.[item.task_id] === "deferred" ? "primary" : "outline"} disabled={feedback.isPending || generate.isPending || data.feedback?.[item.task_id] === "deferred"} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "deferred" })}>
+                            <ThumbsDown className="h-3.5 w-3.5" /> Not today
+                          </Button>
+                        </div>
                       </div>
                     </li>
                   ))}
@@ -132,6 +154,11 @@ export default function PlannerPage() {
                     <li key={item.task_id} className="px-4 py-3">
                       <p className="text-sm font-medium">{item.title}</p>
                       <p className="mt-1 text-xs text-fg-muted">{formatMinutes(item.estimated_minutes)} · {item.reason}</p>
+                      {data.feedback?.[item.task_id] === "deferred" && (
+                        <Button size="sm" variant="outline" className="mt-2" disabled={feedback.isPending || generate.isPending} onClick={() => feedback.mutate({ task_id: item.task_id, outcome: "accepted" })}>
+                          Keep in plan
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>

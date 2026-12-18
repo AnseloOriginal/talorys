@@ -34,7 +34,7 @@ Usage accounting records provider, model, capability, retries, failures and usag
 
 ## Automatic activity intelligence
 
-Desktop app connects to ActivityWatch on loopback through the Tauri/Rust backend; the browser must not access the local service directly. ActivityWatch is a local source, not a public endpoint.
+Desktop app connects to ActivityWatch on loopback through the Tauri/Rust backend; the browser must not access the local service directly. ActivityWatch is a local source, not a public endpoint. Collection and upload are opt-in, disabled by default, and must stop when consent is withdrawn. The owner can choose 7/30/90-day activity-history retention or delete all collected activity.
 
 Collector obtains application/window/browser/idle events where available, normalizes and deduplicates time intervals, tracks source bucket/cursor/watermark, handles gaps and clock changes, and batches uploads. It must avoid counting overlapping watchers twice. Keep raw events only under configurable retention; derived aggregates remain available longer. The user explicitly permits upload to AI providers, but UI must still show collection categories, provider routing, retention and deletion controls.
 
@@ -56,7 +56,7 @@ The planning engine is deterministic for constraints and scheduling, with AI use
 - Enforce working windows, breaks, capacity, deadlines, priorities, dependencies and existing planned blocks.
 - Respect task estimated durations and learned duration distributions.
 - Generate both a prioritized task list and optional time blocks for today/tomorrow.
-- Persist plan snapshots, recommendations, accepted/rejected choices and overrides.
+- Persist plan snapshots, recommendations, accepted/deferred feedback and overrides. Accepted/deferred feedback should influence later ranking, while a task deferred for a date stays out of that date’s replans.
 - Replan after task completion, new urgent tasks, schedule overrides or major activity changes, with user-visible changes.
 - Unfinished tasks are reconsidered, not blindly copied.
 - No calendar integration is required for V1.
@@ -79,7 +79,7 @@ Report from canonical task/project/session/activity records:
 - Actual versus estimated task duration and confidence/sample size.
 - Completion throughput, overdue work and milestone progress.
 - Daily/weekly trends and generated summaries.
-Clearly distinguish observed activity, inferred categorization and manually corrected assignments. Avoid a single simplistic productivity score.
+Clearly distinguish observed activity, inferred categorization and manually corrected assignments. Avoid a single simplistic productivity score. The optional weekly summary should include completion throughput, observed activity, project allocation and overdue work, with a configurable schedule.
 
 ## Suggested implementation sequence
 

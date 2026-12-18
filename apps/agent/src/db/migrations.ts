@@ -672,6 +672,21 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 20,
+    name: "daily plan feedback",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_plan_feedback (
+        local_date TEXT NOT NULL,
+        task_id TEXT NOT NULL REFERENCES tal_tasks(id) ON DELETE CASCADE,
+        outcome TEXT NOT NULL CHECK (outcome IN ('accepted','deferred')),
+        plan_generated_at TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (local_date, task_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_plan_feedback_task_time ON tal_plan_feedback(task_id, created_at)`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

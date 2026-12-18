@@ -94,6 +94,26 @@ export class ActivityRepository {
     ).map(normalizeActivityEvent);
   }
 
+  /** Delete expired raw activity records according to the owner's retention policy. */
+  pruneBefore(cutoff: string): number {
+    return this.db.run("DELETE FROM tal_activity_events WHERE occurred_at < ?", cutoff).changes;
+  }
+
+  /** Owner-requested deletion removes all raw and classified ActivityWatch records. */
+  clearAll(): number {
+    return this.db.run("DELETE FROM tal_activity_events").changes;
+  }
+
+  status(): { total: number; pending: number; latest_event_at: string | null } {
+    const row = this.db.one<{ total: number; pending: number; latest_event_at: string | null }>(
+      `SELECT count(*) AS total,
+         sum(CASE WHEN classification_status = 'pending' THEN 1 ELSE 0 END) AS pending,
+         max(occurred_at) AS latest_event_at
+       FROM tal_activity_events`,
+    );
+    return { total: row?.total ?? 0, pending: row?.pending ?? 0, latest_event_at: row?.latest_event_at ?? null };
+  }
+
   countPending(): number {
     return this.db.one<{ count: number }>(
       `SELECT count(*) AS count FROM tal_activity_events WHERE classification_status = 'pending'`,

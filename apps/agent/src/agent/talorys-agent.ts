@@ -43,9 +43,14 @@ interface DailyPlannerPayload {
   reason: "scheduled";
 }
 
+interface WeeklyReportPayload {
+  reason: "scheduled";
+}
+
 const ACTIVITY_DEBOUNCE_KEY = "system.activity.debounce";
 const ACTIVITY_HOURLY_KEY = "system.activity.hourly";
 const DAILY_PLAN_KEY = "system.daily-planner";
+const WEEKLY_REPORT_KEY = "system.weekly-report";
 
 const api = createApi();
 
@@ -133,8 +138,11 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     } catch (error) {
       console.error("Event dispatcher reconciliation failed", error);
     }
+    const retentionDays = services.settings.get().activityWatch.retentionDays;
+    services.activityRecords.pruneBefore(new Date(Date.now() - retentionDays * 86_400_000).toISOString());
     await this.ensureHourlyActivityCategorization();
     await this.ensureDailyPlannerSchedule();
+    await this.ensureWeeklyReportSchedule();
   }
 
   override async onRequest(request: Request): Promise<Response> {
@@ -268,6 +276,13 @@ export class TalorysAgent extends Agent<Env, AgentState> {
   /** Keep one hourly reconciliation schedule alive across Durable Object restarts. */
   async ensureHourlyActivityCategorization(): Promise<void> {
     const previous = this.services.settings.getJson<{ id: string }>(ACTIVITY_HOURLY_KEY);
+    if (!this.services.settings.get().activityWatch.enabled) {
+      if (previous?.id) {
+        try { await this.cancelSchedule(previous.id); } catch { /* Already fired or removed. */ }
+      }
+      this.services.settings.delete(ACTIVITY_HOURLY_KEY);
+      return;
+    }
     if (previous?.id && await this.getScheduleById(previous.id)) return;
     const scheduled = await this.schedule<ActivityCategorizerPayload>(
       new Date(Date.now() + 60 * 60_000),
@@ -323,6 +338,46 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     this.services.settings.setJson(key, { id: scheduled.id });
   }
 
+  async refreshWeeklyReportSchedule(): Promise<void> {
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (existing?.id) {
+      try { await this.cancelSchedule(existing.id); } catch { /* Already fired or removed. */ }
+    }
+    this.services.settings.delete(WEEKLY_REPORT_KEY);
+    await this.ensureWeeklyReportSchedule();
+  }
+
+  async ensureWeeklyReportSchedule(): Promise<void> {
+    const settings = this.services.settings.get();
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (!settings.weeklyReport.enabled) {
+      if (existing?.id) {
+        try { await this.cancelSchedule(existing.id); } catch { /* Already fired. */ }
+      }
+      this.services.settings.delete(WEEKLY_REPORT_KEY);
+      return;
+    }
+    if (existing?.id && await this.getScheduleById(existing.id)) return;
+    const timezone = settings.timezone;
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+    const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+    const base = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")));
+    const names = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+    const today = new Intl.DateTimeFormat("en-US", { timeZone: timezone, weekday: "short" }).format(now).toLowerCase().slice(0, 3);
+    let delta = (names.indexOf(settings.weeklyReport.day) - names.indexOf(today) + 7) % 7;
+    let date = new Date(base + delta * 86400000).toISOString().slice(0, 10);
+    let at = parseLocalDateTime(date + "T" + settings.weeklyReport.time, timezone);
+    if (!at || Date.parse(at) <= now.getTime()) {
+      delta += 7;
+      date = new Date(base + delta * 86400000).toISOString().slice(0, 10);
+      at = parseLocalDateTime(date + "T" + settings.weeklyReport.time, timezone);
+    }
+    if (!at) throw new Error("Could not calculate the next weekly report time.");
+    const scheduled = await this.schedule<WeeklyReportPayload>(new Date(at), "runWeeklyReport", { reason: "scheduled" });
+    this.services.settings.setJson(WEEKLY_REPORT_KEY, { id: scheduled.id });
+  }
+
   async runDailyPlanner(_payload: DailyPlannerPayload, schedule: { id: string }): Promise<void> {
     const existing = this.services.settings.getJson<{ id: string }>(DAILY_PLAN_KEY);
     if (existing?.id && existing.id !== schedule.id) return;
@@ -344,11 +399,55 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     }
   }
 
+  async runWeeklyReport(_payload: WeeklyReportPayload, schedule: { id: string }): Promise<void> {
+    const existing = this.services.settings.getJson<{ id: string }>(WEEKLY_REPORT_KEY);
+    if (existing?.id && existing.id !== schedule.id) return;
+    this.services.settings.delete(WEEKLY_REPORT_KEY);
+    if (!this.services.settings.get().weeklyReport.enabled) return;
+    try {
+      const timezone = this.services.settings.get().timezone;
+      const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+      const value = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+      const todayDate = value("year") + "-" + value("month") + "-" + value("day");
+      const endUtc = Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day")));
+      const endDate = new Date(endUtc - 86400000).toISOString().slice(0, 10);
+      const startDate = new Date(endUtc - 7 * 86400000).toISOString().slice(0, 10);
+      const from = parseLocalDateTime(startDate + "T00:00", timezone);
+      const to = parseLocalDateTime(todayDate + "T00:00", timezone);
+      if (!from || !to) throw new Error("Could not calculate the weekly report date range.");
+      const s = this.services;
+      const report = s.activityRecords.report(from, to, s.tasks.list({ status: "all", limit: 500 }));
+      const hours = (seconds: number) => (seconds / 3600).toFixed(1) + "h";
+      const topProject = report.by_project[0];
+      const body = [
+        "Your weekly summary (" + startDate + " to " + endDate + "):",
+        report.tasks_completed + " task(s) completed.",
+        hours(report.total_active_seconds) + " active computer time; " + hours(report.matched_seconds) + " matched to projects.",
+        hours(report.unallocated_seconds) + " remains unallocated.",
+        report.overdue_open_tasks + " overdue open task(s).",
+        topProject ? "Most active project: " + topProject.project_name + " (" + hours(topProject.seconds) + ")." : "No project activity was matched this week.",
+        "Open Productivity reports for the detailed breakdown.",
+      ].join("\n");
+      s.notifications.create({ title: "Weekly productivity summary", body });
+      s.activity.record("planning.weekly_report_generated", "Generated weekly productivity summary for " + startDate + " to " + endDate);
+      this.refreshUnread();
+    } catch (error) {
+      console.error("Scheduled weekly report failed", error);
+      this.services.activity.record("planning.weekly_report_failed", error instanceof Error ? error.message.slice(0, 200) : "Unknown error");
+    } finally {
+      await this.ensureWeeklyReportSchedule();
+    }
+  }
+
   async runActivityCategorizer(payload: ActivityCategorizerPayload, schedule: { id: string }): Promise<void> {
     const key = payload.reason === "hourly" ? ACTIVITY_HOURLY_KEY : ACTIVITY_DEBOUNCE_KEY;
     const current = this.services.settings.getJson<{ id: string }>(key);
     if (current?.id && current.id !== schedule.id) return;
     this.services.settings.delete(key);
+    if (payload.reason !== "manual" && !this.services.settings.get().activityWatch.enabled) {
+      if (payload.reason === "hourly") await this.ensureHourlyActivityCategorization();
+      return;
+    }
     try {
       const result = await this.services.activityIntelligence.categorize(payload.reason);
       if (result.processed > 0) {

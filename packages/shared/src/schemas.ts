@@ -345,10 +345,18 @@ export interface DailyPlan {
   provider: string | null;
   model: string | null;
   generated_at: string;
+  /** Owner feedback for recommendations on this local date. */
+  feedback?: Record<string, "accepted" | "deferred">;
 }
 
 export const dailyPlanDateSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export const dailyPlanFeedbackSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  task_id: id,
+  outcome: z.enum(["accepted", "deferred"]),
 });
 
 
@@ -631,6 +639,23 @@ export type AvailabilityOverride = z.infer<typeof availabilityOverrideSchema>;
 
 export const availabilityOverrideUpdateSchema = availabilityOverrideSchema.omit({ date: true });
 
+export const activityWatchSettingsSchema = z.object({
+  /** ActivityWatch collection and cloud upload require explicit owner consent. */
+  enabled: z.boolean(),
+  /** Retain raw ActivityWatch events for this many days. */
+  retentionDays: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+});
+export type ActivityWatchSettings = z.infer<typeof activityWatchSettingsSchema>;
+export const DEFAULT_ACTIVITY_WATCH: ActivityWatchSettings = { enabled: false, retentionDays: 30 };
+
+export const weeklyReportSettingsSchema = z.object({
+  enabled: z.boolean(),
+  day: z.enum(WEEKDAYS),
+  time: localClock,
+});
+export type WeeklyReportSettings = z.infer<typeof weeklyReportSettingsSchema>;
+export const DEFAULT_WEEKLY_REPORT: WeeklyReportSettings = { enabled: false, day: "mon", time: "08:00" };
+
 export const settingsSchema = z.object({
   agentName: shortText(60),
   timezone: z.string().refine(isValidTimeZone, { message: "Unknown IANA timezone", params: { reason: "INVALID_TIMEZONE" } }),
@@ -656,10 +681,12 @@ export const settingsSchema = z.object({
   webSearch: webSearchSettingsSchema.catch({ ...DEFAULT_WEB_SEARCH }),
   aiRouting: aiRoutingSchema.catch(DEFAULT_AI_ROUTING),
   workSchedule: workScheduleSchema.catch(DEFAULT_WORK_SCHEDULE),
+  activityWatch: activityWatchSettingsSchema.catch(DEFAULT_ACTIVITY_WATCH),
+  weeklyReport: weeklyReportSettingsSchema.catch(DEFAULT_WEEKLY_REPORT),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema
-  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true, workSchedule: true })
+  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true, workSchedule: true, activityWatch: true, weeklyReport: true })
   .partial()
   .extend({
     // Changes are still validated strictly; only reading stored settings is lenient.
@@ -669,6 +696,8 @@ export const settingsUpdateSchema = settingsSchema
     webSearch: webSearchSettingsSchema.partial().optional(),
     aiRouting: aiRoutingUpdateSchema.optional(),
     workSchedule: workScheduleSchema.optional(),
+    activityWatch: activityWatchSettingsSchema.partial().optional(),
+    weeklyReport: weeklyReportSettingsSchema.partial().optional(),
   });
 
 export const loginSchema = z.object({ password: z.string().min(1).max(256) });
