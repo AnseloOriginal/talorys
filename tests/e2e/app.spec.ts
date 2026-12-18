@@ -216,6 +216,7 @@ test.describe("Talorys owner experience", () => {
     await login(page);
     await page.getByRole("link", { name: "Notes" }).first().click();
     await page.getByRole("button", { name: "New note" }).click();
+    await expect(page.getByRole("textbox", { name: "Note title" })).toBeVisible();
 
     let releaseFirst!: () => void;
     const firstGate = new Promise<void>((resolve) => (releaseFirst = resolve));
