@@ -338,6 +338,19 @@ export const projectUpdateSchema = z
   .object({ name: shortText(200), description: z.string().max(5000), status: z.enum(PROJECT_STATUSES) })
   .partial();
 
+export const milestoneCreateSchema = z.object({
+  name: shortText(200),
+  description: z.string().max(5000).optional().default(""),
+  status: z.enum(MILESTONE_STATUSES).optional().default("planned"),
+  due_at: isoDate.nullable().optional(),
+});
+export const milestoneUpdateSchema = z.object({
+  name: shortText(200),
+  description: z.string().max(5000),
+  status: z.enum(MILESTONE_STATUSES),
+  due_at: isoDate.nullable(),
+}).partial();
+
 export const conversationCreateSchema = z.object({ title: z.string().trim().max(200).optional() });
 export const conversationUpdateSchema = z.object({ title: shortText(200) });
 
