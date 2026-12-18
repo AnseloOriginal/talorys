@@ -354,7 +354,7 @@ export const dailyPlanDateSchema = z.object({
 });
 
 export const dailyPlanFeedbackSchema = z.object({
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   task_id: id,
   outcome: z.enum(["accepted", "deferred"]),
 });
