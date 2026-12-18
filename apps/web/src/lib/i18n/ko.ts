@@ -36,6 +36,8 @@ export const ko = {
   "nav.settings": "설정",
   "nav.lock": "잠금",
 
+  "chat.offlineNotice": "오프라인 상태입니다. 저장된 대화는 읽을 수 있지만 메시지를 보내려면 인터넷 연결이 필요합니다.",
+
   "chatAlerts.heading": "채팅 알림",
   "chatAlerts.label": "이 기기",
   "chatAlerts.switch": "이 기기에서 채팅 알림 받기",
