@@ -36,6 +36,8 @@ export const zhTW = {
   "nav.settings": "設定",
   "nav.lock": "鎖定",
 
+  "chat.offlineNotice": "你目前處於離線狀態。可以閱讀快取的對話，但傳送訊息需要連線至網際網路。",
+
   "chatAlerts.heading": "聊天通知",
   "chatAlerts.label": "此裝置",
   "chatAlerts.switch": "在此裝置接收聊天通知",

@@ -9,10 +9,11 @@ import {
   useId,
   useRef,
 } from "react";
-import { Loader2, X } from "lucide-react";
+import { AlertCircle, Loader2, WifiOff, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { useI18n } from "../../lib/i18n";
 import { translateApiError } from "../../lib/i18n/errors";
+import { NetworkError } from "../../lib/api";
 
 // Small shadcn-style primitives, styled with the Talorys tokens.
 
@@ -138,9 +139,19 @@ export function ErrorNotice({ error, onRetry, onDismiss }: { error: unknown; onR
   const i18n = useI18n();
   const { t } = i18n;
   const message = translateApiError(error, i18n, t("common.somethingWentWrong"));
+  const offline = error instanceof NetworkError;
   return (
-    <div role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
-      <span>{message}</span>
+    <div
+      role="alert"
+      className={cn(
+        "flex items-start justify-between gap-3 rounded-lg border px-4 py-3 text-sm",
+        offline ? "border-warning/30 bg-warning-soft text-warning" : "border-danger/30 bg-danger-soft text-danger",
+      )}
+    >
+      <span className="flex min-w-0 items-start gap-2">
+        {offline ? <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />}
+        <span>{message}</span>
+      </span>
       {(onRetry || onDismiss) && (
         <div className="flex shrink-0 items-center gap-3">
           {onRetry && (

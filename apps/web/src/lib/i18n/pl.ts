@@ -35,6 +35,8 @@ export const pl = {
   "nav.settings": "Ustawienia",
   "nav.lock": "Zablokuj",
 
+  "chat.offlineNotice": "Jesteś offline. Możesz czytać zapisane rozmowy, ale wysyłanie wiadomości wymaga połączenia z internetem.",
+
   "chatAlerts.heading": "Alerty czatu",
   "chatAlerts.label": "To urządzenie",
   "chatAlerts.switch": "Alerty czatu na tym urządzeniu",

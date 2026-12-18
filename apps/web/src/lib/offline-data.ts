@@ -86,33 +86,21 @@ async function filteredTasks(path: string, all: Task[]): Promise<unknown> {
     const projectId = url.searchParams.get("project_id");
     const now = bounds.now;
     const nextDay = bounds.nextDay;
-    const categoryTasks = all.filter((task) => {
-      if (projectId && task.project_id !== projectId) return false;
-      const due = task.due_at ? Date.parse(task.due_at) : null;
-      switch (category) {
-        case "completed":
-          return task.status === "done";
-        case "open":
-          return task.status !== "done";
-        case "overdue":
-          return task.status !== "done" && due !== null && due < now;
-        case "today":
-          return task.status !== "done" && ((due !== null && due >= now && due < nextDay) || (due === null && task.status === "in_progress"));
-        case "upcoming":
-          return task.status !== "done" && due !== null && due >= nextDay;
-        case "unscheduled":
-          return task.status !== "done" && due === null && task.status !== "in_progress";
-        default:
-          return false;
-      }
-    });
+    const scoped = all.filter((task) => !projectId || task.project_id === projectId);
+    // Keep the local category rules aligned with Today: the dated buckets are disjoint,
+    // while All Open intentionally includes every unfinished task (including today's).
+    const categoryTasks = scoped.filter((task) =>
+      category === "open"
+        ? task.status !== "done"
+        : taskCategory(task, now, nextDay) === category,
+    );
     const counts: Record<TaskCategory, number> = {
-      open: all.filter((task) => task.status !== "done" && (!projectId || task.project_id === projectId)).length,
-      completed: all.filter((task) => task.status === "done" && (!projectId || task.project_id === projectId)).length,
-      overdue: all.filter((task) => task.status !== "done" && task.due_at !== null && Date.parse(task.due_at) < now && (!projectId || task.project_id === projectId)).length,
-      today: all.filter((task) => task.status !== "done" && ((task.due_at !== null && Date.parse(task.due_at) >= now && Date.parse(task.due_at) < nextDay) || (task.due_at === null && task.status === "in_progress")) && (!projectId || task.project_id === projectId)).length,
-      upcoming: all.filter((task) => task.status !== "done" && task.due_at !== null && Date.parse(task.due_at) >= nextDay && (!projectId || task.project_id === projectId)).length,
-      unscheduled: all.filter((task) => task.status !== "done" && task.due_at === null && task.status !== "in_progress" && (!projectId || task.project_id === projectId)).length,
+      open: scoped.filter((task) => task.status !== "done").length,
+      completed: scoped.filter((task) => taskCategory(task, now, nextDay) === "completed").length,
+      overdue: scoped.filter((task) => taskCategory(task, now, nextDay) === "overdue").length,
+      today: scoped.filter((task) => taskCategory(task, now, nextDay) === "today").length,
+      upcoming: scoped.filter((task) => taskCategory(task, now, nextDay) === "upcoming").length,
+      unscheduled: scoped.filter((task) => taskCategory(task, now, nextDay) === "unscheduled").length,
     };
     const limit = Number(url.searchParams.get("limit") ?? 200);
     const offset = Number(url.searchParams.get("offset") ?? 0);
@@ -212,8 +200,8 @@ async function localToday(all: Task[]): Promise<TodayOverview | undefined> {
 
   return {
     generated_at: new Date().toISOString(),
-    timezone: cached?.timezone ?? timezone,
-    local_date: cached?.local_date ?? localDate,
+    timezone,
+    local_date: localDate,
     counts,
     focus,
     tasks: {
