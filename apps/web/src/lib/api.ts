@@ -72,17 +72,12 @@ function isDesktopRuntime(): boolean {
   return typeof window !== "undefined" && typeof window.__TAURI__?.core?.invoke === "function";
 }
 
-function desktopApiBaseUrl(): string {
-  return import.meta.env.VITE_TALORYS_API_URL || "https://talorys.anselgames2021.workers.dev";
-}
-
 async function desktopRequest(path: string, method: string, body?: unknown): Promise<Response> {
   const core = window.__TAURI__?.core;
   if (!core?.invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
   const token = await getMeta<string>("desktop-session-token");
   try {
     const result = await core.invoke<DesktopApiResponse>("desktop_api_request", {
-      baseUrl: desktopApiBaseUrl(),
       path: `/api${path}`,
       method,
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -328,7 +323,6 @@ async function streamDesktopChat(
 
   try {
     await core.invoke<void>("desktop_api_stream", {
-      baseUrl: desktopApiBaseUrl(),
       path: "/api/chat",
       body: JSON.stringify(payload),
       token,
