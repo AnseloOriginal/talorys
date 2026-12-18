@@ -194,6 +194,7 @@ export class DailyPlanningService {
           milestone: candidate.milestoneName,
           estimated_minutes: candidate.estimatedMinutes,
           estimate_source: candidate.estimateSource,
+          owner_feedback_bias: preferenceBias.get(candidate.task.id) ?? 0,
         }));
         try {
           const result = await provider.generate({
@@ -201,6 +202,7 @@ export class DailyPlanningService {
               "You are Talorys' daily work planner.",
               "Choose and order tasks that best advance the owner's active work for the supplied local date.",
               "Prioritize overdue and near-deadline work, stated task priority, in-progress continuity and meaningful progress across projects.",
+              "Use owner_feedback_bias for each task: positive values reflect past acceptance, negative values reflect past deferral. Let this influence recommendations without overriding urgent deadlines.",
               "Do not simply fill the day with easy tasks. Prefer a realistic mix and leave buffer for uncertainty.",
               "Never invent IDs, deadlines or tasks. Choose only from the supplied task IDs and stay within the available minute budget.",
               "Return JSON only: { \"task_ids\": [\"existing-id\", ...], \"rationale\": [{ \"task_id\": \"existing-id\", \"reason\": \"brief reason\" }] }.",
