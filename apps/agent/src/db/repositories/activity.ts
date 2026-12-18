@@ -105,7 +105,7 @@ export class ActivityRepository {
 
     let projectId = item.project_id;
     let milestoneId = item.milestone_id;
-    let taskId = item.task_id;
+    const taskId = item.task_id;
     let status = item.status;
     if (taskId) {
       const task = this.db.one<{ project_id: string | null; milestone_id: string | null }>(
@@ -152,7 +152,7 @@ export class ActivityRepository {
   manualAssign(id: string, input: { project_id: string | null; milestone_id: string | null; task_id: string | null }): ProductivityActivityEvent {
     let projectId = input.project_id;
     let milestoneId = input.milestone_id;
-    let taskId = input.task_id;
+    const taskId = input.task_id;
     if (taskId) {
       const task = this.db.one<{ project_id: string | null; milestone_id: string | null }>(
         `SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`,
