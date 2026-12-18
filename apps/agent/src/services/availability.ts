@@ -1,5 +1,5 @@
 import type { AvailabilityOverride, WorkSchedule } from "@talorys/shared";
-import { availabilityOverrideSchema, WEEKDAYS, workScheduleSchema } from "@talorys/shared";
+import { availabilityOverrideSchema, workScheduleSchema, type Weekday } from "@talorys/shared";
 import { type Database, now } from "../db/database";
 import { ValidationError } from "../api/errors";
 import type { SettingsService } from "./settings";
@@ -55,7 +55,7 @@ function subtractWindows(
 
 export interface EffectiveAvailability {
   date: string;
-  weekday: (typeof WEEKDAYS)[number];
+  weekday: Weekday;
   windows: Array<{ start: string; end: string }>;
   capacity_minutes: number;
   note: string;
