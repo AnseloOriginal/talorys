@@ -53,11 +53,9 @@ export function makeTemplates(root: string, version: string): string {
   const dir = join(root, `templates-${version}`);
   mkdirSync(join(dir, "agent"), { recursive: true });
   mkdirSync(join(dir, "web/dist"), { recursive: true });
-  mkdirSync(join(dir, "web/functions/api"), { recursive: true });
   writeFileSync(join(dir, "version.json"), JSON.stringify({ version, built_at: "test" }));
   writeFileSync(join(dir, "agent/worker.js"), `export default {}; // ${version}`);
   writeFileSync(join(dir, "web/dist/index.html"), "<title>Talorys</title>");
-  writeFileSync(join(dir, "web/functions/api/[[path]].ts"), "export const onRequest = () => new Response('ok');");
   return dir;
 }
 
