@@ -17,6 +17,7 @@ const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
 const AutomationsPage = lazy(() => import("./pages/AutomationsPage"));
 const EventsPage = lazy(() => import("./pages/EventsPage"));
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const McpOAuthCallback = lazy(() => import("./components/McpServersCard").then((m) => ({ default: m.McpOAuthCallback })));
 
@@ -54,6 +55,7 @@ export function App() {
           <Route path="notes/:noteId?" element={<Lazy><NotesPage /></Lazy>} />
           <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
           <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
+          <Route path="reports" element={<Lazy><ReportsPage /></Lazy>} />
           <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
           <Route path="settings/mcp-oauth" element={<Lazy><McpOAuthCallback /></Lazy>} />
           <Route path="*" element={<Navigate to="/today" replace />} />
