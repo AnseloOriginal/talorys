@@ -234,7 +234,13 @@ export function useProjectMilestones(id: string) {
 export function useAutomations() {
   return useQuery({
     queryKey: keys.automations,
-    queryFn: () => api<{ automations: Automation[]; runs: AutomationRun[]; failed_runs: AutomationRun[]; timezone: string }>("/automations"),
+    queryFn: () => api<{
+      automations: Automation[];
+      system_automations: Array<{ id: string; name: string; description: string; cadence: string; enabled: boolean; removable: false }>;
+      runs: AutomationRun[];
+      failed_runs: AutomationRun[];
+      timezone: string;
+    }>("/automations"),
     refetchInterval: 60_000,
   });
 }
