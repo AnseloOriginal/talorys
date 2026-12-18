@@ -16,6 +16,7 @@ import type {
   Memory,
   MemoryHistory,
   MemoryReview,
+  MilestoneSummary,
   Note,
   Notification,
   Project,
@@ -64,6 +65,7 @@ export const keys = {
   notes: (q?: string) => ["notes", q ?? ""] as const,
   projects: ["projects"] as const,
   projectDetails: ["project-details"] as const,
+  projectMilestones: (id: string) => ["project-milestones", id] as const,
   automations: ["automations"] as const,
   notifications: ["notifications"] as const,
   usage: ["usage"] as const,
@@ -214,6 +216,17 @@ export function useProject(id: string) {
     queryFn: async () => {
       await ensureLocalSnapshot();
       return api<ProjectDetail>(`/projects/${encodeURIComponent(id)}`);
+    },
+  });
+}
+
+export function useProjectMilestones(id: string) {
+  return useQuery({
+    queryKey: keys.projectMilestones(id),
+    enabled: !!id,
+    queryFn: async () => {
+      await ensureLocalSnapshot();
+      return api<{ milestones: MilestoneSummary[] }>(`/projects/${encodeURIComponent(id)}/milestones`).then((r) => r.milestones);
     },
   });
 }
