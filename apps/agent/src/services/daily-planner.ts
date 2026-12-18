@@ -64,9 +64,12 @@ function decodeAISelection(text: string): AISelection | null {
   }
 }
 
-function urgency(task: Task, date: string): number {
+function urgency(task: Task, date: string, timezone: string): number {
   const priority = { urgent: 1000, high: 650, medium: 300, low: 100 }[task.priority];
-  const due = task.due_at?.slice(0, 10);
+  const due = task.due_at ? (() => {
+    const parts = getZonedParts(new Date(task.due_at), timezone);
+    return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+  })() : undefined;
   if (!due) return priority + (task.status === "in_progress" ? 30 : 0);
   const days = Math.round((Date.parse(`${due}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000);
   const deadline = days < 0 ? 1500 + Math.min(500, Math.abs(days) * 80) : days === 0 ? 1200 : days <= 2 ? 800 : days <= 7 ? 450 : 0;
@@ -124,7 +127,7 @@ export class DailyPlanningService {
         estimatedMinutes: task.estimated_minutes ?? observed?.minutes ?? 45,
         estimateSource,
       };
-    }).sort((a, b) => urgency(b.task, date) - urgency(a.task, date));
+    }).sort((a, b) => urgency(b.task, date, settings.timezone) - urgency(a.task, date, settings.timezone));
 
     let ranked = candidates;
     let strategy: DailyPlan["strategy"] = "deterministic";
