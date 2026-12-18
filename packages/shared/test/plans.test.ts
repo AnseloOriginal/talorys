@@ -15,7 +15,18 @@ describe("task plan schemas", () => {
       title: "Trip",
       description: "",
       project: { mode: "none" },
-      tasks: [{ client_id: "t1", title: "Pack", description: "", priority: "low", due: null, due_suggested: false }],
+      milestones: [],
+      tasks: [{
+        client_id: "t1",
+        title: "Pack",
+        description: "",
+        priority: "low",
+        due: null,
+        due_suggested: false,
+        estimated_minutes: null,
+        milestone_client_id: null,
+        parent_client_id: null,
+      }],
     });
     const task = { client_id: "t1", title: "A", priority: "low" };
     expect(taskPlanContentSchema.safeParse({ title: "x", tasks: [task, { ...task, title: "B" }] }).success).toBe(false);
