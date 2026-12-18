@@ -255,13 +255,16 @@ export async function streamChat(
   onEvent: (event: ChatStreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { [CSRF_HEADER]: "1", "content-type": "application/json", accept: "text/event-stream" },
-    body: JSON.stringify(payload),
-    signal,
-  }).catch(rethrowNetworkFailure);
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+  const res = isDesktopRuntime()
+    ? await desktopRequest("/chat", "POST", payload)
+    : await fetch("/api/chat", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { [CSRF_HEADER]: "1", "content-type": "application/json", accept: "text/event-stream" },
+        body: JSON.stringify(payload),
+        signal,
+      }).catch(rethrowNetworkFailure);
   if (!res.ok || !res.body) {
     const error = await toApiError(res);
     if (res.status === 401) for (const fn of unauthorizedListeners) fn();
