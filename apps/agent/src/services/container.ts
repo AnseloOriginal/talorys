@@ -32,6 +32,7 @@ import { AIProviderCredentials } from "../ai/credentials";
 import { ActivityRepository } from "../db/repositories/activity";
 import { ActivityIntelligenceService } from "./activity-intelligence";
 import { AvailabilityService } from "./availability";
+import { DailyPlanningService } from "./daily-planner";
 import type { AIProvider } from "../ai/provider";
 
 /** All data services for the single owner, bound to one Durable Object's storage. */
@@ -71,12 +72,14 @@ export interface Services {
   activityRecords: ActivityRepository;
   activityIntelligence: ActivityIntelligenceService;
   availability: AvailabilityService;
+  dailyPlanner: DailyPlanningService;
 }
 
 export interface EventServiceHooks {
   scheduler?: EventScheduler;
   aiProvider?: EventAiProviderGetter;
   activityProvider?: () => Promise<AIProvider | null>;
+  dailyPlanningProvider?: () => Promise<AIProvider | null>;
   onNotificationsChanged?: () => void;
 }
 
@@ -114,6 +117,10 @@ export function createServices(
   const activityIntelligence = new ActivityIntelligenceService(
     activityRecords, tasks, projects, milestones, settings, usage, activity,
     eventHooks.activityProvider ?? (async () => null),
+  );
+  const dailyPlanner = new DailyPlanningService(
+    db, tasks, projects, milestones, availability, activityRecords, settings, usage, activity,
+    eventHooks.dailyPlanningProvider ?? (async () => null),
   );
 
   const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
@@ -209,5 +216,6 @@ export function createServices(
     activityRecords,
     activityIntelligence,
     availability,
+    dailyPlanner,
   };
 }
