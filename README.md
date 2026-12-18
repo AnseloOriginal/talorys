@@ -211,9 +211,11 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the agent Worker (`wrangler dev`, port 8787), the Pages
+`npm run dev` starts the agent Worker (`wrangler dev`, port 8787), the local Pages
 Function proxy with its service binding (`wrangler pages dev`, port 8788) and
-the Vite UI (http://localhost:5173) in one terminal. It creates
+the Vite UI (http://localhost:5173) in one terminal. The Pages proxy is for
+local development and legacy deployments; production uses the single Worker.
+It creates
 `apps/agent/.dev.vars` with a local password (`talorys-dev-password`, override
 with `TALORYS_DEV_PASSWORD`) and uses the deterministic mock AI provider, so no
 Cloudflare login is needed. State persists in `.wrangler/state`.
@@ -267,8 +269,8 @@ and transactionally on first request. Also available: `status` and `doctor`.
 ## Repository layout
 
 ```
-apps/agent              Private Worker: Hono API, TalorysAgent, tools, SQLite repositories
-apps/web                React + Vite app, Pages Function (functions/api/[[path]].ts)
+apps/agent              Worker: Hono API, TalorysAgent, tools, SQLite repositories
+apps/web                React + Vite app and static assets; legacy Pages proxy for local dev
 packages/shared         Zod schemas, types, recurrence/DST logic, password hashing
 packages/create-talorys The one-command installer (npm package)
 tests/e2e               Playwright UI tests
