@@ -41,7 +41,19 @@ function present(row: DraftRow): TaskPlanDraft {
     conversation_id: row.conversation_id,
     revision: row.revision,
     status: expired ? "expired" : row.status,
-    plan: JSON.parse(row.payload) as TaskPlanContent,
+    plan: (() => {
+      const raw = JSON.parse(row.payload) as Partial<TaskPlanContent>;
+      return taskPlanContentSchema.parse({
+        ...raw,
+        milestones: raw.milestones ?? [],
+        tasks: (raw.tasks ?? []).map((task) => ({
+          ...task,
+          estimated_minutes: task.estimated_minutes ?? null,
+          milestone_client_id: task.milestone_client_id ?? null,
+          parent_client_id: task.parent_client_id ?? null,
+        })),
+      });
+    })(),
     expires_at: row.expires_at,
     confirmed_at: row.confirmed_at,
     result: row.result ? (JSON.parse(row.result) as TaskPlanResult) : null,
@@ -73,7 +85,22 @@ export class TaskPlanService {
     const tasks: TaskPlanContent["tasks"] = [];
     const milestones: TaskPlanContent["milestones"] = [];
 
-    type ProposedTask = ProposedPlanInput["tasks"][number];
+    type ProposedTask = {
+      title: string;
+      description?: string;
+      priority?: TaskPlanContent["tasks"][number]["priority"];
+      due?: string;
+      due_is_suggestion?: boolean;
+      estimated_minutes?: number;
+      subtasks?: Array<{
+        title: string;
+        description?: string;
+        priority?: TaskPlanContent["tasks"][number]["priority"];
+        due?: string;
+        due_is_suggestion?: boolean;
+        estimated_minutes?: number;
+      }>;
+    };
     const addTask = (task: ProposedTask, milestoneClientId: string | null, parentClientId: string | null = null): string | null => {
       const key = normalizeTitle(task.title);
       if (seen.has(key) || existingTitles.has(key)) {
