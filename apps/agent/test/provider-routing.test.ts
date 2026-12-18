@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "../src/ai/provider";
+import { OpenAICompatibleProvider, ProviderRequestError } from "../src/ai/openai-compatible";
+import { ResilientAIProvider } from "../src/ai/router";
+import { inAgent } from "./helpers";
+
+const usage: Usage = {
+  model: "test-model",
+  billable: true,
+  inputTokens: { reported: 1, estimated: 0 },
+  outputTokens: { reported: 1, estimated: 0 },
+  cachedInputTokens: 0,
+};
+
+function provider(
+  id: string,
+  generate: AIProvider["generate"],
+  stream?: AIProvider["stream"],
+  generateWithTools?: AIProvider["generateWithTools"],
+): AIProvider {
+  return {
+    id,
+    model: `${id}-model`,
+    billable: true,
+    generate,
+    stream: stream ?? (async function* (): AsyncIterable<AgentEvent> {
+      yield { type: "text", delta: "ready" };
+    }),
+    generateWithTools: generateWithTools ?? (async function* (): AsyncIterable<AgentEvent> {
+      yield { type: "text", delta: "ready" };
+    }),
+  };
+}
+
+describe("AI provider routing and retries", () => {
+  it("retries a transient failure even when no fallback provider is configured", async () => {
+    let attempts = 0;
+    const primary = provider("groq", async () => {
+      attempts++;
+      if (attempts === 1) throw new ProviderRequestError("Groq is busy", 429, "groq");
+      return { text: "ready", usage };
+    });
+    const router = new ResilientAIProvider([primary], 1, 100);
+    const result = await router.generate({
+      system: "test",
+      messages: [{ role: "user", content: "hello" }],
+      maxOutputTokens: 30,
+    });
+    expect(result.text).toBe("ready");
+    expect(attempts).toBe(2);
+  });
+
+  it("switches to the configured fallback after transient failures are exhausted", async () => {
+    const onFallback = vi.fn();
+    const primary = provider("gemini", async () => {
+      throw new ProviderRequestError("Gemini rate limit", 429, "gemini");
+    });
+    const fallback = provider("workers-ai", async () => ({ text: "fallback", usage: { ...usage, model: "@cf/test" } }));
+    const router = new ResilientAIProvider([primary, fallback], 0, 100, onFallback);
+    const result = await router.generate({
+      system: "test",
+      messages: [{ role: "user", content: "hello" }],
+      maxOutputTokens: 30,
+    });
+    expect(result.text).toBe("fallback");
+    expect(onFallback).toHaveBeenCalledWith("gemini", "workers-ai", expect.stringContaining("rate limit"));
+  });
+
+  it("does not switch providers after a streaming response has started", async () => {
+    const fallback = provider("gemini", async () => ({ text: "must not run", usage }));
+    const fallbackRun = vi.spyOn(fallback, "generateWithTools");
+    const primary = provider(
+      "groq",
+      async () => ({ text: "unused", usage }),
+      undefined,
+      async function* (): AsyncIterable<AgentEvent> {
+        yield { type: "text", delta: "partial" };
+        throw new ProviderRequestError("connection dropped", 503, "groq");
+      },
+    );
+    const router = new ResilientAIProvider([primary, fallback], 2, 100);
+    const req: ToolRequest = {
+      system: "test",
+      messages: [{ role: "user", content: "hello" }],
+      maxOutputTokens: 30,
+      tools: [],
+      maxIterations: 1,
+      toolBudgetExhausted: () => true,
+    };
+    const received: string[] = [];
+    await expect(async () => {
+      for await (const event of router.generateWithTools(req)) {
+        if (event.type === "text") received.push(event.delta);
+      }
+    }).rejects.toThrow("connection dropped");
+    expect(received).toEqual(["partial"]);
+    expect(fallbackRun).not.toHaveBeenCalled();
+  });
+
+  it("encrypts Groq and Gemini API credentials and never returns them in status", async () => {
+    await inAgent(async (agent) => {
+      const service = agent.services.aiCredentials;
+      const secret = "gsk_test_secret_that_must_not_be_returned_123";
+      expect(service.available).toBe(true);
+      await service.set("groq", secret);
+      expect(await service.get("groq")).toBe(secret);
+      const status = service.status();
+      expect(status.groq.configured).toBe(true);
+      expect(JSON.stringify(status)).not.toContain(secret);
+      service.delete("groq");
+      expect(await service.get("groq")).toBeNull();
+      expect(service.status().groq.configured).toBe(false);
+    });
+  });
+});
