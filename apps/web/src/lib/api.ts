@@ -57,6 +57,7 @@ declare global {
     __TAURI__?: {
       core?: {
         invoke<T>(command: string, args?: Record<string, unknown>): Promise<T>;
+        Channel: new <T>(onmessage: (message: T) => void) => { onmessage: (message: T) => void };
       };
     };
   }
@@ -250,21 +251,113 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 /**
  * POSTs a chat message and consumes the Server-Sent Events response incrementally.
  */
+interface DesktopStreamMessage {
+  type: "response" | "chunk";
+  status?: number;
+  bytes?: number[];
+}
+
+async function streamDesktopChat(
+  payload: { conversation_id?: string; message: string; retry?: boolean },
+  onEvent: (event: ChatStreamEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const core = window.__TAURI__?.core;
+  if (!core?.Channel || !core.invoke) throw new NetworkError("The Talorys desktop bridge is unavailable. Restart the desktop app.");
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+
+  const token = await getMeta<string>("desktop-session-token");
+  const decoder = new TextDecoder();
+  let status: number | undefined;
+  let buffer = "";
+  let errorBody = "";
+
+  const emitFrame = (raw: string) => {
+    const data = raw
+      .split(/\\r?\\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\\n");
+    if (!data) return;
+    try {
+      onEvent(JSON.parse(data) as ChatStreamEvent);
+    } catch {
+      /* ignore malformed SSE frames */
+    }
+  };
+
+  const drainFrames = (final = false) => {
+    for (;;) {
+      const boundary = /\\r?\\n\\r?\\n/.exec(buffer);
+      if (!boundary || boundary.index === undefined) break;
+      emitFrame(buffer.slice(0, boundary.index));
+      buffer = buffer.slice(boundary.index + boundary[0].length);
+    }
+    if (final && buffer.trim()) {
+      emitFrame(buffer);
+      buffer = "";
+    }
+  };
+
+  const channel = new core.Channel<DesktopStreamMessage>((message) => {
+    if (message.type === "response") {
+      status = message.status;
+      return;
+    }
+    const text = decoder.decode(new Uint8Array(message.bytes ?? []), { stream: true });
+    if (status !== undefined && status >= 200 && status < 300) {
+      if (!signal.aborted) {
+        buffer += text;
+        drainFrames();
+      }
+    } else {
+      errorBody += text;
+    }
+  });
+
+  try {
+    await core.invoke<void>("desktop_api_stream", {
+      baseUrl: desktopApiBaseUrl(),
+      path: "/api/chat",
+      body: JSON.stringify(payload),
+      token,
+      onChunk: channel,
+    });
+  } catch (error) {
+    throw new NetworkError(error instanceof Error ? error.message : String(error));
+  }
+
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
+  const tail = decoder.decode();
+  if (status !== undefined && status >= 200 && status < 300) {
+    buffer += tail;
+    drainFrames(true);
+    return;
+  }
+  errorBody += tail;
+  const responseStatus = status ?? 502;
+  const error = await toApiError(new Response(errorBody, { status: responseStatus }));
+  if (responseStatus === 401) for (const fn of unauthorizedListeners) fn();
+  throw error;
+}
+
+/**
+ * POSTs a chat message and consumes the Server-Sent Events response incrementally.
+ */
 export async function streamChat(
   payload: { conversation_id?: string; message: string; retry?: boolean },
   onEvent: (event: ChatStreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
+  if (isDesktopRuntime()) return streamDesktopChat(payload, onEvent, signal);
   if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
-  const res = isDesktopRuntime()
-    ? await desktopRequest("/chat", "POST", payload)
-    : await fetch("/api/chat", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { [CSRF_HEADER]: "1", "content-type": "application/json", accept: "text/event-stream" },
-        body: JSON.stringify(payload),
-        signal,
-      }).catch(rethrowNetworkFailure);
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { [CSRF_HEADER]: "1", "content-type": "application/json", accept: "text/event-stream" },
+    body: JSON.stringify(payload),
+    signal,
+  }).catch(rethrowNetworkFailure);
   if (!res.ok || !res.body) {
     const error = await toApiError(res);
     if (res.status === 401) for (const fn of unauthorizedListeners) fn();
@@ -273,25 +366,29 @@ export async function streamChat(
 
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
+  const emitFrame = (raw: string) => {
+    const data = raw
+      .split(/\\r?\\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\\n");
+    if (!data) return;
+    try {
+      onEvent(JSON.parse(data) as ChatStreamEvent);
+    } catch {
+      /* ignore malformed SSE frames */
+    }
+  };
   for (;;) {
     const { value, done } = await reader.read().catch(rethrowNetworkFailure);
     if (done) break;
     buffer += value;
-    let boundary: number;
-    while ((boundary = buffer.indexOf("\n\n")) !== -1) {
-      const raw = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const data = raw
-        .split("\n")
-        .filter((l) => l.startsWith("data:"))
-        .map((l) => l.slice(5).trimStart())
-        .join("\n");
-      if (!data) continue;
-      try {
-        onEvent(JSON.parse(data) as ChatStreamEvent);
-      } catch {
-        /* ignore malformed frame */
-      }
+    for (;;) {
+      const boundary = /\\r?\\n\\r?\\n/.exec(buffer);
+      if (!boundary || boundary.index === undefined) break;
+      emitFrame(buffer.slice(0, boundary.index));
+      buffer = buffer.slice(boundary.index + boundary[0].length);
     }
   }
+  if (buffer.trim()) emitFrame(buffer);
 }
