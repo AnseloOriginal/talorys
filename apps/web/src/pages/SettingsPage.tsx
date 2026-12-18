@@ -10,6 +10,7 @@ import { PushNotificationsCard } from "../components/PushNotificationsCard";
 import { RemoteAccessCard } from "../components/RemoteAccessCard";
 import { McpServersCard } from "../components/McpServersCard";
 import { WebSearchCard } from "../components/WebSearchCard";
+import { AIProvidersCard } from "../components/AIProvidersCard";
 import { UsageBreakdown, UsagePricingNote } from "../components/UsageBreakdown";
 import { keys, useApiMutation, useSessions, useSettings, useSystemInfo, useUpdateStatus, useUsage } from "../hooks/queries";
 import { useSession } from "../hooks/session";
@@ -258,6 +259,8 @@ function AiTab({ settings }: { settings: Settings }) {
           </div>
         </Row>
       </Section>
+
+      <AIProvidersCard settings={settings} />
 
       <Section title={t("settings.sectionLimits")}>
         <Row label={t("settings.temperature")} hint={t("settings.temperatureHint")}>
