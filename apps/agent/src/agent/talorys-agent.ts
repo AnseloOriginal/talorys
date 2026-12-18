@@ -35,6 +35,13 @@ interface EventDispatcherPayload {
   reason: string;
 }
 
+interface ActivityCategorizerPayload {
+  reason: "new_data" | "hourly" | "manual";
+}
+
+const ACTIVITY_DEBOUNCE_KEY = "system.activity.debounce";
+const ACTIVITY_HOURLY_KEY = "system.activity.hourly";
+
 const api = createApi();
 
 /**
@@ -120,6 +127,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     } catch (error) {
       console.error("Event dispatcher reconciliation failed", error);
     }
+    await this.ensureHourlyActivityCategorization();
   }
 
   override async onRequest(request: Request): Promise<Response> {
@@ -206,6 +214,53 @@ export class TalorysAgent extends Agent<Env, AgentState> {
   refreshUnread(): void {
     const unread = this.services.notifications.unreadCount();
     if (unread !== this.state.unread) this.setState({ unread });
+  }
+
+  /** Coalesce bursts of newly ingested ActivityWatch events into one AI categorization run. */
+  async scheduleActivityCategorization(): Promise<void> {
+    const key = ACTIVITY_DEBOUNCE_KEY;
+    const previous = this.services.settings.getJson<{ id: string }>(key);
+    if (previous?.id) {
+      try { await this.cancelSchedule(previous.id); } catch { /* A fired schedule is already gone. */ }
+    }
+    const scheduled = await this.schedule<ActivityCategorizerPayload>(
+      new Date(Date.now() + 45_000),
+      "runActivityCategorizer",
+      { reason: "new_data" },
+    );
+    this.services.settings.setJson(key, { id: scheduled.id });
+  }
+
+  /** Keep one hourly reconciliation schedule alive across Durable Object restarts. */
+  async ensureHourlyActivityCategorization(): Promise<void> {
+    const previous = this.services.settings.getJson<{ id: string }>(ACTIVITY_HOURLY_KEY);
+    if (previous?.id && await this.getScheduleById(previous.id)) return;
+    const scheduled = await this.schedule<ActivityCategorizerPayload>(
+      new Date(Date.now() + 60 * 60_000),
+      "runActivityCategorizer",
+      { reason: "hourly" },
+    );
+    this.services.settings.setJson(ACTIVITY_HOURLY_KEY, { id: scheduled.id });
+  }
+
+  async runActivityCategorizer(payload: ActivityCategorizerPayload, schedule: { id: string }): Promise<void> {
+    const key = payload.reason === "hourly" ? ACTIVITY_HOURLY_KEY : ACTIVITY_DEBOUNCE_KEY;
+    const current = this.services.settings.getJson<{ id: string }>(key);
+    if (current?.id && current.id !== schedule.id) return;
+    this.services.settings.delete(key);
+    try {
+      const result = await this.services.activityIntelligence.categorize(payload.reason);
+      if (result.processed > 0) {
+        this.services.activity.record(
+          "activity.categorization_run",
+          `${payload.reason}: processed ${result.processed}, matched ${result.matched}, unallocated ${result.unallocated}`,
+        );
+      }
+    } catch (error) {
+      console.error("Activity categorization failed", error);
+    } finally {
+      if (payload.reason === "hourly") await this.ensureHourlyActivityCategorization();
+    }
   }
 
   /** Scheduled callback invoked by the Agents SDK (Durable Object alarm). */
