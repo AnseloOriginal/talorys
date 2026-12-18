@@ -147,7 +147,7 @@ describe("web search: searching without asking", () => {
       expect(tools).toHaveLength(1);
       const scheduled = new ToolExecutor(tools, { services: a.services, timezone: "UTC", mode: "scheduled" }, { maxToolCalls: 4 });
       expect(scheduled.available()).toEqual([]);
-      await a.runner().runScheduledPrompt("web search node 24");
+      await (await a.runner()).runScheduledPrompt("web search node 24");
     });
     expect(f.requests).toEqual([]);
   });
