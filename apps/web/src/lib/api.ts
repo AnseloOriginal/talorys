@@ -145,7 +145,9 @@ export async function flushOutbox(): Promise<void> {
       });
       await acknowledgeMutations(response.results.map((result) => result.mutation_id));
     }
-    if (records.length) {
+    // Refresh after mutations, and also retry the first snapshot when an earlier
+    // bootstrap attempt failed while the app was online.
+    if (records.length || !(await getMeta<boolean>("snapshot-loaded"))) {
       const snapshot = await request("/sync/snapshot");
       await cacheApiResponse("/sync/snapshot", snapshot);
       signalSyncChange();
