@@ -176,11 +176,11 @@ describe("installer: idempotency and recovery", () => {
 
   it("explains missing permissions", async () => {
     const sb = makeSandbox();
-    sb.update((s) => (s.failNext = { deploy: "A request to the Cloudflare API failed. Authentication error [code: 10000]" }));
+    sb.update((s) => (s.failNext = { deploy: "A request to the Cloudflare API failed. You do not have permission to perform this action [code: 10001]" }));
     const error = await install({ dir: sb.dir, ...FAST }, { ui: new ScriptedUi(freshAnswers()), wrangler: sb.wrangler(), fetch: fakeSite(), templates: sb.templates }).catch((e) => e);
     expect(error).toBeInstanceOf(CliError);
-    expect((error as CliError).message).toMatch(/rejected the credentials/);
-    expect((error as CliError).hint).toMatch(/Workers Scripts/);
+    expect((error as CliError).message).toMatch(/lacks a required permission/);
+    expect((error as CliError).hint).toMatch(/Workers Scripts:Edit/);
   });
 
   it("avoids resource names that already exist in the account", async () => {
