@@ -135,6 +135,7 @@ export class OpenAICompatibleProvider implements AIProvider {
       messages: [{ role: "system", content: req.system }, ...req.messages],
       max_tokens: req.maxOutputTokens,
       temperature: req.temperature,
+      ...(req.responseFormat ? { response_format: { type: req.responseFormat } } : {}),
       stream: false,
     }, req.signal);
     const result = await response.json() as {
