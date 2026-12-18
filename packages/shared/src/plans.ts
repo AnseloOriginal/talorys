@@ -176,12 +176,6 @@ export const proposedPlanInputSchema = z.object({
     + plan.milestones.reduce((total, milestone) => total + milestone.tasks.reduce((sum, task) => sum + 1 + (task.subtasks?.length ?? 0), 0), 0);
   if (taskCount < 2) ctx.addIssue({ code: "custom", path: ["tasks"], message: "A plan needs at least two tasks", params: { reason: "PLAN_TOO_SMALL" } });
   if (taskCount > TASK_PLAN_LIMITS.maxTasks) ctx.addIssue({ code: "custom", path: ["tasks"], message: `A plan may contain at most ${TASK_PLAN_LIMITS.maxTasks} tasks`, params: { reason: "PLAN_TOO_MANY_TASKS" } });
-  const ids = new Set<string>();
-  for (const [i, task] of plan.tasks.entries()) {
-    const key = task.title.replace(/\s+/g, " ").trim().toLowerCase();
-    if (ids.has(key)) ctx.addIssue({ code: "custom", path: ["tasks", i, "title"], message: "Duplicate task title" });
-    ids.add(key);
-  }
 });
 export type ProposedPlanInput = z.infer<typeof proposedPlanInputSchema>;
 

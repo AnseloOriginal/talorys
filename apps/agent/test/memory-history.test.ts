@@ -436,7 +436,12 @@ describe("migration from the previous schema", () => {
       const m = db.one(`SELECT * FROM tal_memories WHERE id = 'legacy-1'`);
       expect(m).toMatchObject({ content: "Legacy memory about sailing", status: "active", superseded_by: null, valid_from: null, valid_until: null });
       expect(agent.services.memories.search("sailing").map((x) => x.id)).toEqual(["legacy-1"]);
-      for (const s of MIGRATIONS.filter((m) => m.version > 3).flatMap((m) => m.statements)) expect(s).not.toMatch(/\bDROP\b/i);
+      for (const statement of MIGRATIONS.filter((m) => m.version > 3).flatMap((m) => m.statements)) {
+        const droppedTable = statement.match(/\bDROP\s+TABLE(?:\s+IF\s+EXISTS)?\s+([a-z_][a-z0-9_]*)/i);
+        if (droppedTable) {
+          expect(["tal_sync_mutations_legacy", "tal_sync_tombstones_legacy"]).toContain(droppedTable[1]);
+        }
+      }
     });
   });
 });

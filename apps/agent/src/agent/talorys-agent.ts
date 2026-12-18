@@ -204,6 +204,7 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     const settings = this.services.settings.get();
     const route = settings.aiRouting.memory_checks;
     if (settings.demoMode) return null;
+    if (this.env.TALORYS_ENV === "development" && this.env.TALORYS_MOCK_AI === "1") return null;
     if (route.provider === "workers-ai" && !this.env.AI && route.fallback.length === 0) return null;
     if (route.provider !== "workers-ai" && !this.services.aiCredentials.configured(route.provider)) return null;
     return async (request, signal) => {

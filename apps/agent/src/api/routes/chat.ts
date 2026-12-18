@@ -9,6 +9,12 @@ import { webSearchTools } from "../../tools/web";
 
 export const chatRoutes = new Hono<AppEnv>();
 
+export function chatCapabilityForMessage(message: string): "chat" | "project_planning" {
+  return /\b(plan|planning|organize|break down|milestone|project plan)\b/i.test(message)
+    ? "project_planning"
+    : "chat";
+}
+
 chatRoutes.get("/conversations", (c) => {
   const { q } = query(c, z.object({ q: z.string().max(200).optional() }));
   return c.json({ conversations: c.env.agent.services.conversations.list({ q }) });
@@ -84,9 +90,7 @@ chatRoutes.post("/chat", async (c) => {
     let conversationId: string | undefined = input.conversation_id;
     try {
       await writer.write(encoder.encode(`: stream open\n\n`));
-      const capability = /\\b(plan|planning|organize|break down|milestone|project plan)\\b/i.test(input.message)
-        ? "project_planning"
-        : "chat";
+      const capability = chatCapabilityForMessage(input.message);
       const runner = await agent.runner(capability);
       for await (const event of runner.chat({
         conversationId: input.conversation_id,

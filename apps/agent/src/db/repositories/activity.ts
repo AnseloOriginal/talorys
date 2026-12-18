@@ -34,6 +34,10 @@ function isIdle(bucketClient: string, bucketType: string, data: Record<string, u
   return status === "afk" || status === "idle" || status === "inactive";
 }
 
+function normalizeActivityEvent(event: ProductivityActivityEvent): ProductivityActivityEvent {
+  return { ...event, is_idle: Boolean(event.is_idle) };
+}
+
 export class ActivityRepository {
   constructor(private readonly db: Database) {}
 
@@ -78,7 +82,7 @@ export class ActivityRepository {
        WHERE classification_status = 'pending'${includeUnallocated ? " OR classification_status = 'unallocated' OR (classification_status = 'matched' AND confidence < 0.8)" : ""}
        ORDER BY occurred_at DESC, id DESC LIMIT ?`,
       Math.min(250, Math.max(1, limit)),
-    );
+    ).map(normalizeActivityEvent);
   }
 
   listUnallocated(limit = 200): ProductivityActivityEvent[] {
@@ -87,7 +91,7 @@ export class ActivityRepository {
        WHERE classification_status IN ('pending','unallocated')
        ORDER BY occurred_at DESC, id DESC LIMIT ?`,
       Math.min(500, Math.max(1, limit)),
-    );
+    ).map(normalizeActivityEvent);
   }
 
   countPending(): number {
@@ -183,7 +187,7 @@ export class ActivityRepository {
     );
     const event = this.db.one<ProductivityActivityEvent>(`SELECT * FROM tal_activity_events WHERE id = ?`, id);
     if (!event) throw new ValidationError("Activity record not found.");
-    return event;
+    return normalizeActivityEvent(event);
   }
 
   ignore(id: string): void {
@@ -217,7 +221,7 @@ export class ActivityRepository {
     const events = this.db.all<ProductivityActivityEvent>(
       `SELECT * FROM tal_activity_events WHERE occurred_at >= ? AND occurred_at < ? ORDER BY occurred_at`,
       from, to,
-    );
+    ).map(normalizeActivityEvent);
     const windowEvents = events.filter((event) =>
       `${event.bucket_client} ${event.bucket_id}`.toLowerCase().includes("window") && !event.is_idle,
     );

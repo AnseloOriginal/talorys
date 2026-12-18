@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_WORK_SCHEDULE } from "@talorys/shared";
-import { inAgent } from "./helpers";
+import { DEFAULT_WORK_SCHEDULE, dailyPlanDateSchema } from "@talorys/shared";
+import { inAgent, loggedIn } from "./helpers";
 
 describe("weekly availability and one-day overrides", () => {
   it("keeps recurring work hours separate from a date-only override", async () => {
@@ -54,6 +54,14 @@ describe("weekly availability and one-day overrides", () => {
         });
       }
     });
+  });
+
+  it("accepts ISO dates for daily plans and availability override ranges", async () => {
+    expect(dailyPlanDateSchema.safeParse({ date: "2026-12-21" }).success).toBe(true);
+    const c = await loggedIn();
+    const response = await c.call("/api/availability/overrides?from=2026-12-21&to=2026-12-22");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toHaveProperty("overrides");
   });
 
   it("rejects impossible dates and overlapping working windows", async () => {

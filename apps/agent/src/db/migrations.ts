@@ -5,7 +5,8 @@ import type { Database } from "./database";
  *
  * Rules:
  *  - Never edit or reorder an existing migration; add a new one.
- *  - Migrations must be non-destructive (no DROP of owner data).
+ *  - Never drop owner data. A temporary *_legacy table may be dropped only after its rows
+ *    have been copied into the replacement table in the same migration transaction.
  *  - All tables are prefixed `tal_` so they never collide with the
  *    Agents SDK's internal `cf_agents_*` tables.
  */

@@ -24,8 +24,8 @@ availabilityRoutes.patch("/availability", async (c) => {
 
 availabilityRoutes.get("/availability/overrides", (c) => {
   const range = query(c, z.object({
-    from: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-    to: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   }));
   return c.json({ overrides: c.env.agent.services.availability.listOverrides(range.from, range.to) });
 });

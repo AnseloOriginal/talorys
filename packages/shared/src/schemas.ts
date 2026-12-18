@@ -348,7 +348,7 @@ export interface DailyPlan {
 }
 
 export const dailyPlanDateSchema = z.object({
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 
@@ -559,7 +559,7 @@ export const aiRoutingUpdateSchema = z.object({
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
 
-const localClock = z.string().regex(/^(?:[01]\\d|2[0-3]):[0-5]\\d$/, "Use HH:MM in 24-hour time.");
+const localClock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM in 24-hour time.");
 const availabilityWindowSchema = z.object({
   start: localClock,
   end: localClock,
@@ -618,7 +618,7 @@ export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
 };
 
 export const availabilityOverrideSchema = z.object({
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** Replace the day's capacity entirely; zero means unavailable for work. */
   available_minutes: z.number().int().min(0).max(1440).nullable().optional(),
   /** Add/subtract capacity from the normal daily limit. */

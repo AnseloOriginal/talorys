@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "../src/ai/provider";
+import type { AgentEvent, AIProvider, ToolRequest, Usage } from "../src/ai/provider";
 import { ProviderRequestError } from "../src/ai/openai-compatible";
 import { AIProviderCredentials } from "../src/ai/credentials";
 import { ResilientAIProvider } from "../src/ai/router";
+import { chatCapabilityForMessage } from "../src/api/routes/chat";
 import { inAgent } from "./helpers";
 
 const usage: Usage = {
@@ -34,6 +35,12 @@ function provider(
 }
 
 describe("AI provider routing and retries", () => {
+  it("routes planning requests to the project-planning capability", () => {
+    expect(chatCapabilityForMessage("Please plan my week")).toBe("project_planning");
+    expect(chatCapabilityForMessage("Break down this project into milestones")).toBe("project_planning");
+    expect(chatCapabilityForMessage("What is the weather today?")).toBe("chat");
+  });
+
   it("retries a transient failure even when no fallback provider is configured", async () => {
     let attempts = 0;
     const primary = provider("groq", async () => {
