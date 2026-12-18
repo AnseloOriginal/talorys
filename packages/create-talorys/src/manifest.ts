@@ -4,25 +4,21 @@ import { CliError } from "./errors";
 
 export const MANIFEST_FILE = "talorys.json";
 
-/**
- * Local installation manifest. Identifies the deployment across retries and
- * upgrades. Contains no secrets.
- */
+/** Local installation manifest. Identifies the deployment across retries and upgrades. */
 export interface Manifest {
   manifest_version: 1;
   installation_id: string;
   account_id: string;
   account_name?: string;
   worker_name: string;
-  pages_project_name: string;
+  /** Legacy field from older two-resource Pages installations. Never required by new installs. */
+  pages_project_name?: string;
   public_url: string | null;
   deployment_version: string | null;
   agent_name: string;
   timezone: string;
-  /** Installer answer to "Enable semantic recall?". Missing in older manifests, read as false. */
   semantic?: boolean;
   status: "provisioning" | "deployed" | "failed";
-  /** Completed steps, used to report progress when resuming. */
   steps: string[];
   created_at: string;
   updated_at: string;
@@ -41,7 +37,7 @@ export function readManifest(dir: string): Manifest | null {
   } catch {
     throw new CliError(`${path} is not valid JSON.`, "Restore it from a backup, or move it away to start a fresh installation.");
   }
-  for (const key of ["installation_id", "account_id", "worker_name", "pages_project_name"] as const) {
+  for (const key of ["installation_id", "account_id", "worker_name"] as const) {
     if (typeof data[key] !== "string" || !data[key]) {
       throw new CliError(`${path} is missing "${key}".`, "Restore the file, or move it away to start a fresh installation.");
     }
@@ -54,7 +50,6 @@ export function writeManifest(dir: string, manifest: Manifest): void {
   const path = manifestPath(dir);
   const tmp = `${path}.tmp`;
   const data: Manifest = { ...manifest, updated_at: new Date().toISOString() };
-  // Defensive: the manifest must never contain secrets.
   const serialized = JSON.stringify(data, null, 2);
   if (/pbkdf2-sha256\$|SESSION_SECRET|OWNER_PASSWORD/i.test(serialized)) {
     throw new Error("Refusing to write secrets into the manifest");
