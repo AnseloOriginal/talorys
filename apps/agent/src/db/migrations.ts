@@ -604,6 +604,43 @@ export const MIGRATIONS: Migration[] = [
       )`,
     ],
   },
+  {
+    version: 17,
+    name: "local computer activity intelligence",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_activity_events (
+        id TEXT PRIMARY KEY,
+        bucket_id TEXT NOT NULL,
+        bucket_client TEXT NOT NULL DEFAULT '',
+        bucket_type TEXT NOT NULL DEFAULT '',
+        event_id TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        duration_seconds REAL NOT NULL DEFAULT 0,
+        application TEXT,
+        window_title TEXT,
+        browser_url TEXT,
+        is_idle INTEGER NOT NULL DEFAULT 0,
+        raw_json TEXT NOT NULL,
+        classification_status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (classification_status IN ('pending','matched','unallocated','ignored')),
+        project_id TEXT REFERENCES tal_projects(id) ON DELETE SET NULL,
+        milestone_id TEXT REFERENCES tal_milestones(id) ON DELETE SET NULL,
+        task_id TEXT REFERENCES tal_tasks(id) ON DELETE SET NULL,
+        confidence REAL,
+        rationale TEXT,
+        provider TEXT,
+        model TEXT,
+        categorized_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(bucket_id, event_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_time ON tal_activity_events(occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_pending ON tal_activity_events(classification_status, occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_project ON tal_activity_events(project_id, occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_task ON tal_activity_events(task_id, occurred_at)`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
