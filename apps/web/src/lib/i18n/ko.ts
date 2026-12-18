@@ -33,6 +33,8 @@ export const ko = {
   "nav.automations": "자동화",
   "nav.automationsShort": "예약",
   "nav.events": "이벤트",
+  "nav.reports": "보고서",
+  "nav.planner": "플래너",
   "nav.settings": "설정",
   "nav.lock": "잠금",
 

@@ -33,6 +33,8 @@ export const zhTW = {
   "nav.automations": "自動化",
   "nav.automationsShort": "日程",
   "nav.events": "事件",
+  "nav.reports": "報告",
+  "nav.planner": "規劃",
   "nav.settings": "設定",
   "nav.lock": "鎖定",
 

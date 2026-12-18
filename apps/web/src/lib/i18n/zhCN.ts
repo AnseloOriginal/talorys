@@ -33,6 +33,8 @@ export const zhCN = {
   "nav.automations": "自动化",
   "nav.automationsShort": "日程",
   "nav.events": "事件",
+  "nav.reports": "报告",
+  "nav.planner": "计划",
   "nav.settings": "设置",
   "nav.lock": "锁定",
 
