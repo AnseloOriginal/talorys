@@ -15,6 +15,15 @@ authRoutes.post("/login", async (c) => {
   return c.json({ authenticated: true, expires_at: expiresAt.toISOString() });
 });
 
+/** Native desktop login returns a revocable session token for the Rust HTTP bridge. */
+authRoutes.post("/desktop-login", async (c) => {
+  const { password } = await body(c, loginSchema, 4096);
+  const auth = c.env.agent.services.auth;
+  const { token, expiresAt } = await auth.login(password, clientId(c), c.req.header("user-agent") ?? "Talorys Desktop");
+  c.env.agent.services.activity.record("auth.login", "Signed in from desktop");
+  return c.json({ authenticated: true, token, expires_at: expiresAt.toISOString() });
+});
+
 authRoutes.post("/logout", (c) => {
   const sessionId = c.get("sessionId");
   if (sessionId) c.env.agent.services.auth.revoke(sessionId);
