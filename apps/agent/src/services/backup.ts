@@ -110,6 +110,7 @@ export interface ImportSummary {
   tasks: number;
   notes: number;
   projects: number;
+  milestones: number;
   automations: number;
   /** Imported automations always arrive paused; the owner enables them. */
   automations_paused: number;
