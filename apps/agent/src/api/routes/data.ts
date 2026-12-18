@@ -92,7 +92,21 @@ dataRoutes.patch("/tasks/:id", async (c) => {
   const patch = await body(c, taskUpdateSchema);
   const s = c.env.agent.services;
   const current = s.tasks.require(c.req.param("id"));
-  const merged = { project_id: current.project_id, milestone_id: current.milestone_id ?? null, parent_task_id: current.parent_task_id ?? null, ...patch };
+  const changingParent = patch.parent_task_id !== undefined && patch.parent_task_id !== (current.parent_task_id ?? null);
+  const merged = {
+    ...patch,
+    project_id: patch.project_id !== undefined
+      ? patch.project_id
+      : changingParent && current.project_id === null
+        ? undefined
+        : current.project_id,
+    milestone_id: patch.milestone_id !== undefined
+      ? patch.milestone_id
+      : changingParent && !current.milestone_id
+        ? undefined
+        : current.milestone_id ?? null,
+    parent_task_id: patch.parent_task_id !== undefined ? patch.parent_task_id : current.parent_task_id ?? null,
+  };
   normalizeTaskRelations(s, merged, current.id);
   assertProject(c, merged.project_id);
   return c.json({ task: s.tasks.update(current.id, { ...patch, project_id: merged.project_id, milestone_id: merged.milestone_id, parent_task_id: merged.parent_task_id }) });
