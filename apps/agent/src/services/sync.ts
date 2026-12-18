@@ -11,6 +11,8 @@ function table(entity: Entity): string {
       return "tal_notes";
     case "project":
       return "tal_projects";
+    case "milestone":
+      return "tal_milestones";
   }
 }
 
@@ -39,8 +41,10 @@ function applyMutation(db: Database, mutation: SyncMutation): SyncMutationResult
     const applied = Date.parse(updatedAt) >= oldTimestamp;
     if (applied) {
       if (mutation.entity === "project") {
-        db.run(`UPDATE tal_tasks SET project_id = NULL, updated_at = ? WHERE project_id = ?`, updatedAt, id);
+        db.run(`UPDATE tal_tasks SET project_id = NULL, milestone_id = NULL, updated_at = ? WHERE project_id = ?`, updatedAt, id);
         db.run(`UPDATE tal_notes SET project_id = NULL, updated_at = ? WHERE project_id = ?`, updatedAt, id);
+      } else if (mutation.entity === "milestone") {
+        db.run(`UPDATE tal_tasks SET milestone_id = NULL, updated_at = ? WHERE milestone_id = ?`, updatedAt, id);
       }
       db.run(`DELETE FROM ${tableName} WHERE id = ?`, id);
       db.run(
@@ -66,14 +70,20 @@ function applyMutation(db: Database, mutation: SyncMutation): SyncMutationResult
     case "task": {
       const { payload } = mutation;
       const projectId = db.one(`SELECT 1 AS x FROM tal_projects WHERE id = ?`, payload.project_id) ? payload.project_id : null;
+      const milestoneId = payload.milestone_id && db.one(`SELECT 1 AS x FROM tal_milestones WHERE id = ? AND project_id = ?`, payload.milestone_id, projectId)
+        ? payload.milestone_id : null;
+      const parentTaskId = payload.parent_task_id && db.one(`SELECT 1 AS x FROM tal_tasks WHERE id = ?`, payload.parent_task_id)
+        ? payload.parent_task_id : null;
       db.run(
-        `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, created_at, updated_at, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, milestone_id, parent_task_id, estimated_minutes, created_at, updated_at, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description,
            status = excluded.status, priority = excluded.priority, due_at = excluded.due_at,
-           project_id = excluded.project_id, updated_at = excluded.updated_at, completed_at = excluded.completed_at`,
+           project_id = excluded.project_id, milestone_id = excluded.milestone_id,
+           parent_task_id = excluded.parent_task_id, estimated_minutes = excluded.estimated_minutes,
+           updated_at = excluded.updated_at, completed_at = excluded.completed_at`,
         id, payload.title, payload.description, payload.status, payload.priority, payload.due_at,
-        projectId, createdAt, updatedAt, payload.completed_at,
+        projectId, milestoneId, parentTaskId, payload.estimated_minutes, createdAt, updatedAt, payload.completed_at,
       );
       break;
     }
@@ -97,6 +107,20 @@ function applyMutation(db: Database, mutation: SyncMutation): SyncMutationResult
          ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description,
            status = excluded.status, updated_at = excluded.updated_at`,
         id, payload.name, payload.description, payload.status, createdAt, updatedAt,
+      );
+      break;
+    }
+    case "milestone": {
+      const { payload } = mutation;
+      const projectExists = db.one(`SELECT 1 AS x FROM tal_projects WHERE id = ?`, payload.project_id);
+      if (!projectExists) return { mutation_id: mutation.mutation_id, entity_id: id, applied: false };
+      db.run(
+        `INSERT INTO tal_milestones (id, project_id, name, description, status, due_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, name = excluded.name,
+           description = excluded.description, status = excluded.status, due_at = excluded.due_at,
+           updated_at = excluded.updated_at`,
+        id, payload.project_id, payload.name, payload.description, payload.status, payload.due_at, createdAt, updatedAt,
       );
       break;
     }

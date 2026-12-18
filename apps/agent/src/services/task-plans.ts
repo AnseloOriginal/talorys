@@ -9,6 +9,7 @@ import {
 } from "@talorys/shared";
 import { type Database, newId, now } from "../db/database";
 import type { TaskRepository } from "../db/repositories/tasks";
+import type { MilestoneRepository } from "../db/repositories/milestones";
 import { decodeTools } from "../db/repositories/conversations";
 import type { ProjectRepository } from "../db/repositories/notes";
 import { AppError, NotFoundError, ValidationError } from "../api/errors";
@@ -40,7 +41,19 @@ function present(row: DraftRow): TaskPlanDraft {
     conversation_id: row.conversation_id,
     revision: row.revision,
     status: expired ? "expired" : row.status,
-    plan: JSON.parse(row.payload) as TaskPlanContent,
+    plan: (() => {
+      const raw = JSON.parse(row.payload) as Partial<TaskPlanContent>;
+      return taskPlanContentSchema.parse({
+        ...raw,
+        milestones: raw.milestones ?? [],
+        tasks: (raw.tasks ?? []).map((task) => ({
+          ...task,
+          estimated_minutes: task.estimated_minutes ?? null,
+          milestone_client_id: task.milestone_client_id ?? null,
+          parent_client_id: task.parent_client_id ?? null,
+        })),
+      });
+    })(),
     expires_at: row.expires_at,
     confirmed_at: row.confirmed_at,
     result: row.result ? (JSON.parse(row.result) as TaskPlanResult) : null,
@@ -57,6 +70,7 @@ export class TaskPlanService {
     private readonly db: Database,
     private readonly tasks: TaskRepository,
     private readonly projects: ProjectRepository,
+    private readonly milestones: MilestoneRepository,
     private readonly activity: ActivityLog,
   ) {}
 
@@ -69,21 +83,59 @@ export class TaskPlanService {
     const seen = new Set<string>();
     const skipped: string[] = [];
     const tasks: TaskPlanContent["tasks"] = [];
-    for (const t of input.tasks) {
-      const key = normalizeTitle(t.title);
+    const milestones: TaskPlanContent["milestones"] = [];
+
+    type ProposedTask = {
+      title: string;
+      description?: string;
+      priority?: TaskPlanContent["tasks"][number]["priority"];
+      due?: string;
+      due_is_suggestion?: boolean;
+      estimated_minutes?: number;
+      subtasks?: Array<{
+        title: string;
+        description?: string;
+        priority?: TaskPlanContent["tasks"][number]["priority"];
+        due?: string;
+        due_is_suggestion?: boolean;
+        estimated_minutes?: number;
+      }>;
+    };
+    const addTask = (task: ProposedTask, milestoneClientId: string | null, parentClientId: string | null = null): string | null => {
+      const key = normalizeTitle(task.title);
       if (seen.has(key) || existingTitles.has(key)) {
-        skipped.push(t.title);
-        continue;
+        skipped.push(task.title);
+        return null;
       }
       seen.add(key);
+      const clientId = `t${tasks.length + 1}`;
       tasks.push({
-        client_id: `t${tasks.length + 1}`,
-        title: t.title,
-        description: t.description ?? "",
-        priority: t.priority ?? "medium",
-        due: t.due ?? null,
-        // Unless the agent says the owner stated the date, treat it as a suggestion.
-        due_suggested: t.due ? t.due_is_suggestion !== false : false,
+        client_id: clientId,
+        title: task.title,
+        description: task.description ?? "",
+        priority: task.priority ?? "medium",
+        due: task.due ?? null,
+        due_suggested: task.due ? task.due_is_suggestion !== false : false,
+        estimated_minutes: task.estimated_minutes ?? null,
+        milestone_client_id: milestoneClientId,
+        parent_client_id: parentClientId,
+      });
+      for (const subtask of task.subtasks ?? []) addTask(subtask, milestoneClientId, clientId);
+      return clientId;
+    };
+
+    for (const task of input.tasks) addTask(task, null);
+    for (const proposedMilestone of input.milestones) {
+      const milestoneClientId = `m${milestones.length + 1}`;
+      const milestoneTaskCount = tasks.length;
+      for (const task of proposedMilestone.tasks) addTask(task, milestoneClientId);
+      if (tasks.length === milestoneTaskCount) continue;
+      milestones.push({
+        client_id: milestoneClientId,
+        title: proposedMilestone.title,
+        description: proposedMilestone.description ?? "",
+        due: proposedMilestone.due ?? null,
+        due_suggested: proposedMilestone.due ? proposedMilestone.due_is_suggestion !== false : false,
       });
     }
     if (tasks.length === 0) throw new ValidationError("Every proposed task already exists as an open task.");
@@ -94,8 +146,10 @@ export class TaskPlanService {
       project = { mode: "existing", id: found.id, name: found.name };
     } else if (input.new_project) {
       project = { mode: "new", name: input.new_project };
+    } else if (milestones.length > 0) {
+      project = { mode: "new", name: input.title };
     }
-    const content = this.normalize({ title: input.title, description: input.description ?? "", project, tasks });
+    const content = this.normalize({ title: input.title, description: input.description ?? "", project, milestones, tasks });
     const ts = now();
     const row: DraftRow = {
       id: newId(),
@@ -153,10 +207,16 @@ export class TaskPlanService {
     if (current.status === "confirmed") return { draft: current, replayed: true };
     this.requirePending(conversationId, id, revision);
     const plan = this.normalize(content, current.plan);
-    const dues = plan.tasks.map((t) => {
-      if (!t.due) return null;
-      const iso = parseLocalDateTime(t.due, timezone);
-      if (!iso) throw new ValidationError(`“${t.title}” has an invalid due date.`, { title: t.title }, "PLAN_INVALID_DUE_DATE");
+    const dues = plan.tasks.map((task) => {
+      if (!task.due) return null;
+      const iso = parseLocalDateTime(task.due, timezone);
+      if (!iso) throw new ValidationError(`“${task.title}” has an invalid due date.`, { title: task.title }, "PLAN_INVALID_DUE_DATE");
+      return iso;
+    });
+    const milestoneDues = plan.milestones.map((milestone) => {
+      if (!milestone.due) return null;
+      const iso = parseLocalDateTime(milestone.due, timezone);
+      if (!iso) throw new ValidationError(`Milestone “${milestone.title}” has an invalid due date.`, { title: milestone.title }, "PLAN_INVALID_DUE_DATE");
       return iso;
     });
 
@@ -179,12 +239,41 @@ export class TaskPlanService {
         projectCreated = true;
         this.activity.record("project.created", `Created project “${project.name}” from a task plan`);
       }
-      const taskIds = plan.tasks.map((t, i) =>
-        this.tasks.create({ title: t.title, description: t.description, priority: t.priority, due_at: dues[i] ?? null, project_id: projectId }).id,
-      );
-      const result: TaskPlanResult = { task_ids: taskIds, project_id: projectId, project_created: projectCreated };
+      const milestoneIds = new Map<string, string>();
+      if (plan.milestones.length > 0 && !projectId) throw new ValidationError("Milestones need a project. Choose an existing project or create one.");
+      const milestoneIdsCreated: string[] = [];
+      for (let i = 0; i < plan.milestones.length; i++) {
+        const milestone = plan.milestones[i]!;
+        const created = this.milestones.create(projectId!, {
+          name: milestone.title,
+          description: milestone.description,
+          due_at: milestoneDues[i] ?? null,
+        });
+        milestoneIds.set(milestone.client_id, created.id);
+        milestoneIdsCreated.push(created.id);
+      }
+      const taskIds: string[] = [];
+      const taskIdsByClientId = new Map<string, string>();
+      for (let i = 0; i < plan.tasks.length; i++) {
+        const task = plan.tasks[i]!;
+        const parentId = task.parent_client_id ? taskIdsByClientId.get(task.parent_client_id) : undefined;
+        if (task.parent_client_id && !parentId) throw new ValidationError(`Parent task for “${task.title}” is missing or appears after its subtask.`);
+        const created = this.tasks.create({
+          title: task.title,
+          description: task.description,
+          priority: task.priority,
+          due_at: dues[i] ?? null,
+          project_id: projectId,
+          milestone_id: task.milestone_client_id ? milestoneIds.get(task.milestone_client_id) ?? null : null,
+          parent_task_id: parentId ?? null,
+          estimated_minutes: task.estimated_minutes,
+        });
+        taskIds.push(created.id);
+        taskIdsByClientId.set(task.client_id, created.id);
+      }
+      const result: TaskPlanResult = { task_ids: taskIds, milestone_ids: milestoneIdsCreated, project_id: projectId, project_created: projectCreated };
       this.db.run(`UPDATE tal_task_plan_drafts SET result = ? WHERE id = ?`, JSON.stringify(result), id);
-      this.activity.record("task_plan.confirmed", `Created ${taskIds.length} task(s) from the plan “${plan.title}”`);
+      this.activity.record("task_plan.confirmed", `Created ${taskIds.length} task(s) and ${milestoneIdsCreated.length} milestone(s) from the plan “${plan.title}”`);
       this.syncMessage(this.require(conversationId, id));
     });
     return { draft: this.require(conversationId, id), replayed: false };
@@ -258,16 +347,20 @@ export class TaskPlanService {
     const parsed = taskPlanContentSchema.safeParse(raw);
     if (!parsed.success) throw ValidationError.fromZod(parsed.error);
     const plan = parsed.data;
+    if (plan.milestones.length > 0 && plan.project.mode === "none") {
+      throw new ValidationError("A plan with milestones needs a project.");
+    }
     if (proposed) {
-      const allowed = new Set(proposed.tasks.map((t) => t.client_id));
-      if (plan.tasks.some((t) => !allowed.has(t.client_id))) {
-        throw new ValidationError("Tasks can be edited or removed, not added.", undefined, "PLAN_NO_ADDING_TASKS");
+      const allowedTasks = new Set(proposed.tasks.map((task) => task.client_id));
+      const allowedMilestones = new Set(proposed.milestones.map((milestone) => milestone.client_id));
+      if (plan.tasks.some((task) => !allowedTasks.has(task.client_id)) || plan.milestones.some((milestone) => !allowedMilestones.has(milestone.client_id))) {
+        throw new ValidationError("Proposed tasks and milestones can be edited or removed, not added.", undefined, "PLAN_NO_ADDING_TASKS");
       }
     }
     const seen = new Set<string>();
-    for (const t of plan.tasks) {
-      const key = normalizeTitle(t.title);
-      if (seen.has(key)) throw new ValidationError(`“${t.title}” is in the plan twice.`, { title: t.title }, "PLAN_DUPLICATE_TASK");
+    for (const task of plan.tasks) {
+      const key = normalizeTitle(task.title);
+      if (seen.has(key)) throw new ValidationError(`“${task.title}” is in the plan twice.`, { title: task.title }, "PLAN_DUPLICATE_TASK");
       seen.add(key);
     }
     if (plan.project.mode === "existing") {

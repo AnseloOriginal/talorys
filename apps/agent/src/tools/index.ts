@@ -6,6 +6,7 @@ import { memoryTools } from "./memories";
 import { reminderTools } from "./reminders";
 import { searchTools } from "./search";
 import { planTools } from "./plans";
+import { availabilityTools } from "./availability";
 
 /**
  * Every tool available to the agent. To add a capability, create a module with
@@ -16,6 +17,7 @@ import { planTools } from "./plans";
 export const ALL_TOOLS: ToolDefinition[] = [
   ...taskTools,
   ...planTools,
+  ...availabilityTools,
   ...noteTools,
   ...projectTools,
   ...memoryTools,

@@ -2,11 +2,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { DEFAULT_MODEL } from "@talorys/shared/constants";
 import { CliError } from "./errors";
-import { COMPATIBILITY_DATE, detectTimezone, generateInstallationId, type ResourceNames, resourceNames } from "./config";
+import { detectTimezone, generateInstallationId, type ResourceNames, resourceNames } from "./config";
 import { type Manifest, markStep, readManifest, writeManifest } from "./manifest";
 import { checkNodeVersion, detectGlobalClis } from "./requirements";
 import { assertSafeTarget, readTemplateInfo, scaffoldProject, templatesDir } from "./scaffold";
-import { buildOwnerSecrets, EVENT_SECRET, generatePushKeys, generateSessionSecret, MCP_SECRET, PASSWORD_SECRET, PUSH_SECRETS, REQUIRED_SECRETS, SESSION_SECRET, validatePassword } from "./secrets";
+import { buildOwnerSecrets, EVENT_SECRET, generatePushKeys, generateSessionSecret, MCP_SECRET, AI_PROVIDER_SECRET, PASSWORD_SECRET, PUSH_SECRETS, REQUIRED_SECRETS, SESSION_SECRET, validatePassword } from "./secrets";
 import type { Ui } from "./ui";
 import { type FetchLike, type CheckResult, verifyDeployment } from "./verify";
 import type { CloudflareAccount, Wrangler, WhoAmI } from "./wrangler";
@@ -81,16 +81,14 @@ export async function chooseAccount(ui: Ui, accounts: CloudflareAccount[], prefe
   );
 }
 
-/** Generates names that collide with no existing Worker or Pages project in the account. */
+/** Generates names that do not collide with an existing Worker in the account. */
 export async function allocateNames(wrangler: Wrangler, attempts = 5, nextId: () => string = () => generateInstallationId()): Promise<ResourceNames> {
-  const projects = await wrangler.listPagesProjects();
   for (let i = 0; i < attempts; i++) {
     const names = resourceNames(nextId());
-    if (projects.some((p) => p.name === names.pagesProjectName)) continue;
     if (await wrangler.workerExists(names.workerName)) continue;
     return names;
   }
-  throw new CliError("Could not find unused resource names.", "Re-run the installer.");
+  throw new CliError("Could not find unused Worker names.", "Re-run the installer.");
 }
 
 async function askPassword(ui: Ui, provided?: string): Promise<string> {
@@ -110,26 +108,6 @@ async function askPassword(ui: Ui, provided?: string): Promise<string> {
   }
 }
 
-export async function deployPages(deps: Deps, dir: string, projectName: string): Promise<string> {
-  const { wrangler } = deps;
-  const webDir = join(dir, "web");
-  let projects = await wrangler.listPagesProjects();
-  if (!projects.some((p) => p.name === projectName)) {
-    await wrangler.createPagesProject(projectName, webDir, COMPATIBILITY_DATE);
-    projects = await wrangler.listPagesProjects();
-  }
-  const project = projects.find((p) => p.name === projectName);
-  await wrangler.deployPages(webDir, projectName, "dist");
-  const domain = project?.domains.find((d) => d.endsWith(".pages.dev"));
-  if (!domain) {
-    throw new CliError(
-      "Cloudflare did not report a pages.dev domain for the project.",
-      `Check the "${projectName}" project in the Cloudflare dashboard, then re-run the installer.`,
-    );
-  }
-  return `https://${domain.replace(/^https?:\/\//, "")}`;
-}
-
 export function formatChecks(checks: CheckResult[]): string {
   return checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail}`).join("\n");
 }
@@ -137,9 +115,8 @@ export function formatChecks(checks: CheckResult[]): string {
 // ---------- Install / update ----------
 
 /**
- * Idempotent install. A rerun in the same directory reconciles existing
- * resources (no duplicate Workers or Pages projects, no data deletion, no
- * re-prompting for a password that's already configured).
+ * Idempotent single-Worker install. A rerun reconciles the existing Worker
+ * without replacing credentials or deleting Durable Object data.
  */
 export async function install(opts: InstallOptions, deps: Deps): Promise<Manifest> {
   const { ui, wrangler } = deps;
@@ -196,7 +173,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
   ui.success(`Using Cloudflare account ${account.name}`);
 
   const names: ResourceNames = manifest
-    ? { installationId: manifest.installation_id, workerName: manifest.worker_name, pagesProjectName: manifest.pages_project_name }
+    ? { installationId: manifest.installation_id, workerName: manifest.worker_name }
     : await ui.step("Reserving resource names", () => allocateNames(wrangler), (n) => `Resource names reserved (${n.installationId})`);
 
   // Which secrets still need to be created? Never overwrite an existing owner password.
@@ -209,14 +186,14 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
   const needsMcpKey = !existingSecrets.includes(MCP_SECRET);
   // Likewise the Event credential key: replacing it would make stored GitHub webhook signing secrets unreadable.
   const needsEventKey = !existingSecrets.includes(EVENT_SECRET);
+  const needsAIProviderKey = !existingSecrets.includes(AI_PROVIDER_SECRET);
   const password = missingSecrets.includes(PASSWORD_SECRET) ? await askPassword(ui, opts.password) : null;
 
   if (!opts.yes && ui.interactive) {
     ui.note(
       [
         `Account        ${account.name}`,
-        `Agent Worker   ${names.workerName} (private, no public URL)`,
-        `Pages project  ${names.pagesProjectName}`,
+        `Worker         ${names.workerName} (frontend + API on workers.dev)`,
         `AI             Cloudflare Workers AI (${DEFAULT_MODEL})`,
         `Storage        SQLite-backed Durable Object`,
         `Semantic recall  ${semanticDefault ? "on" : "off"}`,
@@ -237,7 +214,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
       account_id: account.id,
       account_name: account.name,
       worker_name: names.workerName,
-      pages_project_name: names.pagesProjectName,
+      
       public_url: null,
       deployment_version: null,
       agent_name: agentName,
@@ -260,7 +237,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
         {
           dir,
           workerName: names.workerName,
-          pagesProjectName: names.pagesProjectName,
+          
           installationId: names.installationId,
           version: template.version,
           timezone,
@@ -278,20 +255,25 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
         : `Workers AI configured (${DEFAULT_MODEL}${available === null ? ", availability not verifiable with this login" : ""})`,
     );
 
-    // The first deploy creates the SQLite Durable Object namespace via the v1 migration.
-    // Later deploys keep it (migrations are append-only), so data survives upgrades.
-    await ui.step(
-      workerExists ? "Updating agent backend" : "Provisioning persistent storage and deploying agent backend",
+    // This single deploy creates the SQLite Durable Object on first install and
+    // updates the existing Worker in place on later runs.
+    const deployment = await ui.step(
+      workerExists ? "Updating single Worker" : "Deploying single Worker",
       () => wrangler.deployWorker(join(dir, "agent", "wrangler.jsonc")),
-      () => "Agent backend deployed (private Worker + SQLite Durable Object)",
+      (result) => `Worker deployed (${result.deploymentUrl ?? "URL pending"})`,
     );
-    manifest = markStep(dir, { ...manifest, deployment_version: template.version }, "worker");
+    if (!deployment.deploymentUrl) {
+      throw new CliError("Cloudflare did not report a workers.dev URL for the deployment.", "Check that workers.dev is enabled for this Worker, then re-run the installer.");
+    }
+    const publicUrl = deployment.deploymentUrl;
+    manifest = markStep(dir, { ...manifest, deployment_version: template.version, public_url: publicUrl }, "worker");
 
     const pushKeys = needsPushKeys ? await generatePushKeys() : {};
     const extraSecrets: Record<string, string> = {
       ...pushKeys,
       ...(needsMcpKey ? { [MCP_SECRET]: generateSessionSecret() } : {}),
       ...(needsEventKey ? { [EVENT_SECRET]: generateSessionSecret() } : {}),
+      ...(needsAIProviderKey ? { [AI_PROVIDER_SECRET]: generateSessionSecret() } : {}),
     };
     if (missingSecrets.length > 0) {
       await ui.step("Configuring authentication", async () => {
@@ -301,26 +283,23 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
       }, () => "Authentication configured (password hashed locally; secrets stored as Cloudflare secrets)");
     } else {
       ui.success("Authentication already configured — owner password unchanged");
-      if (needsPushKeys || needsMcpKey || needsEventKey) {
+      if (needsPushKeys || needsMcpKey || needsEventKey || needsAIProviderKey) {
         await ui.step("Adding new keys", () => wrangler.putSecrets(names.workerName, extraSecrets),
-          () => `${[needsPushKeys && "Push notification keys", needsMcpKey && "MCP credential key", needsEventKey && "Event signing-secret key"].filter(Boolean).join(", ")} created (stored as Cloudflare secrets)`);
+          () => `${[needsPushKeys && "Push notification keys", needsMcpKey && "MCP credential key", needsEventKey && "Event signing-secret key", needsAIProviderKey && "AI provider credential key"].filter(Boolean).join(", ")} created (stored as Cloudflare secrets)`);
       }
     }
     manifest = markStep(dir, manifest, "secrets");
 
-    const publicUrl = await ui.step("Deploying Cloudflare Pages", () => deployPages(deps, dir, names.pagesProjectName), (url) => `Cloudflare Pages deployed (${url})`);
-    manifest = markStep(dir, { ...manifest, public_url: publicUrl }, "pages");
-
     const checks = await ui.step(
       "Checking deployment health",
-      // TALORYS_TEST_VERIFY_ORIGIN exists only for the packaged-CLI test, which cannot reach a real pages.dev site.
+      // TALORYS_TEST_VERIFY_ORIGIN exists only for the packaged-CLI test, which cannot reach the real workers.dev site.
       (update) => verifyDeployment(process.env.TALORYS_TEST_VERIFY_ORIGIN ?? publicUrl, { fetch: deps.fetch, timeoutMs: opts.verifyTimeoutMs, onWait: update }),
-      (c) => (c.every((x) => x.ok) ? "Frontend and backend connected; deployment healthy" : "Health checks did not pass"),
+      (c) => (c.every((x) => x.ok) ? "Frontend and API served by the Worker; deployment healthy" : "Health checks did not pass"),
     );
     if (!checks.every((c) => c.ok)) {
       throw new CliError(
         "The deployment did not pass its health checks yet.",
-        "New pages.dev sites can take a few minutes to become reachable. Re-run the same command to resume; nothing will be duplicated.",
+        "New workers.dev deployments can take a short time to become reachable. Re-run the same command to resume; nothing will be duplicated.",
         formatChecks(checks),
       );
     }

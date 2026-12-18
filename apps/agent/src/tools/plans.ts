@@ -29,6 +29,7 @@ export const planTools = [
         status: "awaiting_owner_review",
         plan_id: draft.id,
         tasks: draft.plan.tasks.length,
+        milestones: draft.plan.milestones.length,
         ...(skipped.length ? { left_out_as_duplicates: skipped } : {}),
         note: "No tasks exist yet. The owner now sees the plan with Edit, Confirm and Cancel buttons. In one or two sentences, say you proposed it for review. Do not list every task again, do not call create_task for these, and never say they were created.",
       };

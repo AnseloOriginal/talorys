@@ -354,7 +354,15 @@ describe("database migrations", () => {
       const tables = db.all<{ name: string }>(`SELECT name FROM sqlite_master WHERE type = 'table'`).map((t) => t.name);
       expect(tables).toContain("tal_tasks");
       expect(tables.some((t) => t.startsWith("cf_agents_"))).toBe(true);
-      for (const m of MIGRATIONS) for (const s of m.statements) expect(s).not.toMatch(/\bDROP\b|\bcf_agents_/i);
+      for (const m of MIGRATIONS) {
+        for (const statement of m.statements) {
+          expect(statement).not.toMatch(/\bcf_agents_/i);
+          const droppedTable = statement.match(/\bDROP\s+TABLE(?:\s+IF\s+EXISTS)?\s+([a-z_][a-z0-9_]*)/i);
+          if (droppedTable) {
+            expect(["tal_sync_mutations_legacy", "tal_sync_tombstones_legacy"]).toContain(droppedTable[1]);
+          }
+        }
+      }
     });
   });
 

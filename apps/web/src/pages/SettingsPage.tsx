@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, type Limits, type MemoryHistorySettings, type Settings, TALORYS_VERSION } from "@talorys/shared";
+import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, TALORYS_VERSION } from "@talorys/shared";
 import { Download, ExternalLink, LogOut, Monitor, Moon, Sun, Upload } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
 import { SemanticRecallCard } from "../components/SemanticRecallCard";
@@ -10,6 +10,7 @@ import { PushNotificationsCard } from "../components/PushNotificationsCard";
 import { RemoteAccessCard } from "../components/RemoteAccessCard";
 import { McpServersCard } from "../components/McpServersCard";
 import { WebSearchCard } from "../components/WebSearchCard";
+import { AIProvidersCard } from "../components/AIProvidersCard";
 import { UsageBreakdown, UsagePricingNote } from "../components/UsageBreakdown";
 import { keys, useApiMutation, useSessions, useSettings, useSystemInfo, useUpdateStatus, useUsage } from "../hooks/queries";
 import { useSession } from "../hooks/session";
@@ -89,6 +90,7 @@ export default function SettingsPage() {
       ) : (
         <div className="space-y-8 animate-fade-in">
           {tab === "General" && <GeneralTab settings={settings} />}
+          {tab === "General" && <WorkScheduleCard schedule={settings.workSchedule} />}
           {tab === "General" && <PushNotificationsCard />}
           {tab === "General" && <ChatAlertsCard />}
           {tab === "AI" && <AiTab settings={settings} />}
@@ -212,6 +214,92 @@ function GeneralTab({ settings }: { settings: Settings }) {
   );
 }
 
+const DAY_LABELS: Record<(typeof WEEKDAYS)[number], string> = {
+  mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday",
+  fri: "Friday", sat: "Saturday", sun: "Sunday",
+};
+
+function WorkScheduleCard({ schedule }: { schedule: WorkSchedule }) {
+  const save = useSaveSettings();
+  const [draft, setDraft] = useState<WorkSchedule>(schedule);
+  useEffect(() => setDraft(schedule), [schedule]);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(schedule);
+  const updateDay = (day: (typeof WEEKDAYS)[number], patch: Partial<WorkSchedule["days"]["mon"]>) =>
+    setDraft((current) => ({ ...current, days: { ...current.days, [day]: { ...current.days[day], ...patch } } }));
+  return (
+    <Section title="Working availability">
+      <p className="px-5 pb-3 text-xs leading-5 text-fg-muted">
+        Talorys uses this recurring schedule when planning your day. Breaks are excluded from available time. Temporary changes made in chat affect only the date you mention.
+      </p>
+      {WEEKDAYS.map((day) => (
+        <div key={day} className="border-t border-border px-5 py-3">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="text-sm font-medium">{DAY_LABELS[day]}</span>
+            <Switch checked={draft.days[day].enabled} onChange={(enabled) => updateDay(day, { enabled })} label={`${DAY_LABELS[day]} availability`} />
+          </div>
+          {draft.days[day].enabled ? (
+            <div className="space-y-2">
+              {draft.days[day].windows.map((window, index) => (
+                <div key={index} className="flex items-center gap-2">
+                  <Input type="time" value={window.start} aria-label={`${DAY_LABELS[day]} start time ${index + 1}`} onChange={(e) => {
+                    const windows = [...draft.days[day].windows];
+                    windows[index] = { ...window, start: e.target.value };
+                    updateDay(day, { windows });
+                  }} />
+                  <span className="text-xs text-fg-subtle">to</span>
+                  <Input type="time" value={window.end} aria-label={`${DAY_LABELS[day]} end time ${index + 1}`} onChange={(e) => {
+                    const windows = [...draft.days[day].windows];
+                    windows[index] = { ...window, end: e.target.value };
+                    updateDay(day, { windows });
+                  }} />
+                  <Button size="icon" variant="ghost" aria-label="Remove working window" onClick={() => updateDay(day, { windows: draft.days[day].windows.filter((_, i) => i !== index) })}>×</Button>
+                </div>
+              ))}
+              <button type="button" className="text-xs font-medium text-accent hover:underline" onClick={() => updateDay(day, { windows: [...draft.days[day].windows, { start: "20:00", end: "22:00" }] })}>+ Add work window</button>
+            </div>
+          ) : <p className="text-xs text-fg-subtle">No planned work</p>}
+        </div>
+      ))}
+      <div className="grid gap-3 border-t border-border px-5 py-4 sm:grid-cols-2">
+        <label className="grid gap-1 text-xs text-fg-muted">
+          Daily capacity limit (minutes)
+          <Input type="number" min={30} max={1440} value={draft.dailyCapacityMinutes} onChange={(e) => setDraft({ ...draft, dailyCapacityMinutes: Math.max(30, Math.min(1440, Number(e.target.value) || 30)) })} />
+        </label>
+        <label className="grid gap-1 text-xs text-fg-muted">
+          Planning buffer between tasks (minutes)
+          <Input type="number" min={0} max={180} value={draft.planningBufferMinutes} onChange={(e) => setDraft({ ...draft, planningBufferMinutes: Math.max(0, Math.min(180, Number(e.target.value) || 0)) })} />
+        </label>
+      </div>
+      <div className="border-t border-border px-5 py-3">
+        <h4 className="text-sm font-medium">Recurring breaks</h4>
+        {draft.breaks.map((breakWindow, index) => (
+          <div key={index} className="mt-2 flex items-center gap-2">
+            <Input type="time" value={breakWindow.start} aria-label="Break start" onChange={(e) => setDraft((current) => ({ ...current, breaks: current.breaks.map((item, i) => i === index ? { ...item, start: e.target.value } : item) }))} />
+            <span className="text-xs text-fg-subtle">to</span>
+            <Input type="time" value={breakWindow.end} aria-label="Break end" onChange={(e) => setDraft((current) => ({ ...current, breaks: current.breaks.map((item, i) => i === index ? { ...item, end: e.target.value } : item) }))} />
+          </div>
+        ))}
+        {!draft.breaks.length && <button type="button" className="mt-2 text-xs font-medium text-accent hover:underline" onClick={() => setDraft({ ...draft, breaks: [{ days: [...WEEKDAYS], start: "19:00", end: "20:00" }] })}>+ Add a recurring break</button>}
+        <p className="mt-1 text-xs text-fg-subtle">Break times apply on the selected weekdays. Your default 7 PM break is already represented here.</p>
+      </div>
+      <div className="grid gap-3 border-t border-border px-5 py-4 sm:grid-cols-2">
+        <div className="space-y-1">
+          <p className="text-sm font-medium">Daily plan generation</p>
+          <p className="text-xs leading-5 text-fg-muted">Automatically prepare today's tasks and time blocks at this local time.</p>
+          <Switch checked={draft.autoGenerateDailyPlan} onChange={(autoGenerateDailyPlan) => setDraft({ ...draft, autoGenerateDailyPlan })} label="Generate daily plan automatically" />
+        </div>
+        <label className="grid gap-1 text-xs text-fg-muted">
+          Daily planning time
+          <Input type="time" value={draft.dailyPlanTime} onChange={(e) => setDraft({ ...draft, dailyPlanTime: e.target.value })} disabled={!draft.autoGenerateDailyPlan} />
+        </label>
+      </div>
+      <div className="flex justify-end border-t border-border px-5 py-3">
+        <Button variant="outline" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate({ workSchedule: draft })}>Save availability</Button>
+      </div>
+    </Section>
+  );
+}
+
 const LIMIT_FIELDS: { key: keyof Limits; label: PlainMessageKey; hint: PlainMessageKey }[] = [
   { key: "maxOutputTokens", label: "settings.limitMaxOutputTokens", hint: "settings.limitMaxOutputTokensHint" },
   { key: "maxContextTokens", label: "settings.limitMaxContextTokens", hint: "settings.limitMaxContextTokensHint" },
@@ -258,6 +346,8 @@ function AiTab({ settings }: { settings: Settings }) {
           </div>
         </Row>
       </Section>
+
+      <AIProvidersCard settings={settings} />
 
       <Section title={t("settings.sectionLimits")}>
         <Row label={t("settings.temperature")} hint={t("settings.temperatureHint")}>

@@ -13,7 +13,7 @@ export const FAKE_WRANGLER = join(dirname(fileURLToPath(import.meta.url)), "fake
 export interface FakeState {
   loggedIn: boolean;
   accounts: { id: string; name: string }[];
-  workers: Record<string, Record<string, { secrets: Record<string, { length: number; prefix: string }>; migrations: unknown[]; workers_dev: boolean; vars: Record<string, string>; deploys: number; durableObjectData: string }>>;
+  workers: Record<string, Record<string, { secrets: Record<string, { length: number; prefix: string }>; migrations: unknown[]; workers_dev: boolean; assets?: { directory: string; not_found_handling: string; run_worker_first: string[] }; vars: Record<string, string>; deploys: number; durableObjectData: string }>>;
   pages: Record<string, Record<string, { subdomain: string; deployments: number }>>;
   calls: { key: string; args: string[]; account: string }[];
   failNext: Record<string, string>;
@@ -53,11 +53,9 @@ export function makeTemplates(root: string, version: string): string {
   const dir = join(root, `templates-${version}`);
   mkdirSync(join(dir, "agent"), { recursive: true });
   mkdirSync(join(dir, "web/dist"), { recursive: true });
-  mkdirSync(join(dir, "web/functions/api"), { recursive: true });
   writeFileSync(join(dir, "version.json"), JSON.stringify({ version, built_at: "test" }));
   writeFileSync(join(dir, "agent/worker.js"), `export default {}; // ${version}`);
   writeFileSync(join(dir, "web/dist/index.html"), "<title>Talorys</title>");
-  writeFileSync(join(dir, "web/functions/api/[[path]].ts"), "export const onRequest = () => new Response('ok');");
   return dir;
 }
 
@@ -138,7 +136,7 @@ export const CANCEL = Symbol("cancel");
 
 export const STRONG_PASSWORD = "correct-horse-Battery-9";
 
-/** Simulates a healthy (or unhealthy) deployed Talorys behind pages.dev. */
+/** Simulates a healthy (or unhealthy) deployed Talorys behind workers.dev. */
 export function fakeSite(opts: { healthy?: boolean; failFirst?: number } = {}): FetchLike & { calls: string[] } {
   let failures = opts.failFirst ?? 0;
   const calls: string[] = [];

@@ -8,6 +8,7 @@ import { schemaVersion } from "../../db/migrations";
 import { exportData, importData } from "../../services/backup";
 import { WORKERS_AI_PRICING } from "../../ai/pricing";
 import { checkForUpdate } from "../../services/update-check";
+import { OpenAICompatibleProvider } from "../../ai/openai-compatible";
 
 export const systemRoutes = new Hono<AppEnv>();
 
@@ -55,6 +56,9 @@ systemRoutes.patch("/settings", async (c) => {
   }
   const settings = s.settings.update(patch);
   if (settings.timezone !== before.timezone) await s.automations.rearmAll();
+  if (JSON.stringify(settings.workSchedule) !== JSON.stringify(before.workSchedule) || settings.timezone !== before.timezone) {
+    await c.env.agent.refreshDailyPlannerSchedule();
+  }
   if (settings.demoMode !== before.demoMode) {
     s.activity.record("settings.demo_mode", settings.demoMode ? "Demo mode enabled (mock AI)" : "Demo mode disabled");
   }
@@ -66,6 +70,61 @@ systemRoutes.patch("/settings", async (c) => {
     );
   }
   return c.json({ settings });
+});
+
+/** Provider status contains metadata only; API keys never leave the Worker. */
+systemRoutes.get("/ai-providers", (c) => {
+  const s = c.env.agent.services;
+  return c.json({
+    credentials: s.aiCredentials.status(),
+    credential_encryption_available: s.aiCredentials.available,
+    routing: s.settings.get().aiRouting,
+  });
+});
+
+systemRoutes.put("/ai-providers/:provider", async (c) => {
+  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const { api_key } = await body(c, z.object({ api_key: z.string().min(12).max(512) }));
+  const s = c.env.agent.services;
+  await s.aiCredentials.set(provider, api_key);
+  s.activity.record("ai.provider_key_saved", `Saved encrypted ${provider} API credentials`);
+  return c.json({ provider, configured: true, status: s.aiCredentials.status()[provider] });
+});
+
+systemRoutes.delete("/ai-providers/:provider", (c) => {
+  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const s = c.env.agent.services;
+  s.aiCredentials.delete(provider);
+  s.activity.record("ai.provider_key_deleted", `Deleted ${provider} API credentials`);
+  return c.json({ provider, configured: false });
+});
+
+systemRoutes.post("/ai-providers/:provider/test", async (c) => {
+  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const { model } = await body(c, z.object({ model: z.string().trim().min(1).max(160) }));
+  const s = c.env.agent.services;
+  const apiKey = await s.aiCredentials.get(provider);
+  if (!apiKey) throw new ValidationError(`${provider} API key has not been configured.`);
+  const baseUrl = provider === "groq"
+    ? "https://api.groq.com/openai/v1"
+    : "https://generativelanguage.googleapis.com/v1beta/openai";
+  const ai = new OpenAICompatibleProvider(provider, model, apiKey, baseUrl);
+  try {
+    const result = await ai.generate({
+      system: "You are testing an API connection. Reply with the exact word READY.",
+      messages: [{ role: "user", content: "Reply READY." }],
+      maxOutputTokens: 12,
+      temperature: 0,
+      signal: AbortSignal.timeout(20_000),
+    });
+    s.usage.record(result.usage);
+    s.activity.record("ai.provider_test", `Successfully tested ${provider} model ${model}`);
+    return c.json({ ok: true, provider, model, response: result.text.slice(0, 80), usage: result.usage });
+  } catch (error) {
+    s.usage.increment({ ai_errors: 1 });
+    s.activity.record("ai.provider_test_failed", `Connection test failed for ${provider} model ${model}`);
+    throw new ValidationError(`Connection test failed: ${error instanceof Error ? error.message.slice(0, 300) : "Unknown provider error"}`);
+  }
 });
 
 /** Which web search providers have a key. The keys themselves never leave the backend. */
@@ -96,7 +155,7 @@ systemRoutes.get("/system", (c) => {
     installation_id: c.env.env.TALORYS_INSTALLATION_ID ?? null,
     schema_version: schemaVersion(s.db),
     ai_binding: !!c.env.env.AI,
-    ai_provider: c.env.agent.aiProvider()?.id ?? "none",
+    ai_provider: s.settings.get().aiRouting.chat.provider,
     environment: c.env.env.TALORYS_ENV === "development" ? "development" : "production",
   });
 });

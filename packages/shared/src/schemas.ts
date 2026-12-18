@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BACKUP_FORMAT, LANGUAGES, LIMIT_CEILINGS, TASK_PRIORITIES } from "./constants";
+import { BACKUP_FORMAT, DEFAULT_MODEL, LANGUAGES, LIMIT_CEILINGS, TASK_PRIORITIES } from "./constants";
 import type { PasswordPolicyCode } from "./password-policy";
 import type { ValidationIssue } from "./validation";
 import { isValidTimeZone, scheduleSpecSchema } from "./recurrence";
@@ -32,6 +32,12 @@ export interface Task {
   priority: TaskPriority;
   due_at: string | null;
   project_id: string | null;
+  /** Optional milestone inside the project. */
+  milestone_id?: string | null;
+  /** Optional parent task. Parent tasks may have subtasks. */
+  parent_task_id?: string | null;
+  /** Estimate in minutes; kept separate from planned time and deadline. */
+  estimated_minutes?: number | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -111,6 +117,25 @@ export interface Project {
 export interface ProjectDetail {
   project: Project;
   task_counts: { open: number; completed: number };
+}
+
+export const MILESTONE_STATUSES = ["planned", "in_progress", "completed"] as const;
+export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
+
+export interface Milestone {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  status: MilestoneStatus;
+  due_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneSummary extends Milestone {
+  task_counts: { total: number; completed: number };
+  progress: number;
 }
 
 export interface Conversation {
@@ -227,6 +252,119 @@ export interface Notification {
   created_at: string;
 }
 
+export const activityWatchEventSchema = z.object({
+  bucket_id: shortText(250),
+  bucket_client: z.string().max(120).default(""),
+  bucket_type: z.string().max(120).default(""),
+  event_id: shortText(100),
+  timestamp: isoDate,
+  duration: z.number().finite().min(0).max(86_400),
+  data: z.record(z.string(), z.unknown()),
+});
+export const activityWatchIngestSchema = z.object({
+  events: z.array(activityWatchEventSchema).min(1).max(500),
+});
+export type ActivityWatchEventInput = z.infer<typeof activityWatchEventSchema>;
+
+export const ACTIVITY_CLASSIFICATION_STATUSES = ["pending", "matched", "unallocated", "ignored"] as const;
+export type ActivityClassificationStatus = (typeof ACTIVITY_CLASSIFICATION_STATUSES)[number];
+
+export interface ProductivityActivityEvent {
+  id: string;
+  bucket_id: string;
+  bucket_client: string;
+  bucket_type: string;
+  event_id: string;
+  occurred_at: string;
+  duration_seconds: number;
+  application: string | null;
+  window_title: string | null;
+  browser_url: string | null;
+  is_idle: boolean;
+  classification_status: ActivityClassificationStatus;
+  project_id: string | null;
+  milestone_id: string | null;
+  task_id: string | null;
+  confidence: number | null;
+  rationale: string | null;
+  provider: string | null;
+  model: string | null;
+  categorized_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProductivityReport {
+  from: string;
+  to: string;
+  total_active_seconds: number;
+  matched_seconds: number;
+  unallocated_seconds: number;
+  idle_seconds: number;
+  by_project: Array<{ project_id: string | null; project_name: string; seconds: number; tasks: number }>;
+  by_milestone: Array<{ milestone_id: string; milestone_name: string; project_name: string; seconds: number; tasks: number }>;
+  by_task: Array<{ task_id: string; task_title: string; project_name: string; seconds: number }>;
+  by_application: Array<{ application: string; seconds: number }>;
+  tasks_completed: number;
+  overdue_open_tasks: number;
+  estimate_accuracy: Array<{ task_id: string; task_title: string; estimated_minutes: number; actual_minutes: number }>;
+  pending_events: number;
+}
+
+export interface DailyPlanItem {
+  task_id: string;
+  title: string;
+  project_id: string | null;
+  project_name: string | null;
+  milestone_id: string | null;
+  milestone_name: string | null;
+  priority: TaskPriority;
+  due_at: string | null;
+  estimated_minutes: number;
+  estimate_source: "task_estimate" | "observed_history" | "default";
+  rationale: string;
+  start_local: string;
+  end_local: string;
+}
+
+export interface DailyPlanOverflowItem {
+  task_id: string;
+  title: string;
+  estimated_minutes: number;
+  reason: string;
+}
+
+export interface DailyPlan {
+  date: string;
+  timezone: string;
+  available_minutes: number;
+  planned_minutes: number;
+  items: DailyPlanItem[];
+  overflow: DailyPlanOverflowItem[];
+  strategy: "ai" | "deterministic";
+  provider: string | null;
+  model: string | null;
+  generated_at: string;
+}
+
+export const dailyPlanDateSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+
+export const productivityReportQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+}).refine((range) => Date.parse(range.to) > Date.parse(range.from), {
+  message: "Report end must be after its start.",
+});
+export const activityAssignmentSchema = z.object({
+  project_id: id.nullable().optional().default(null),
+  milestone_id: id.nullable().optional().default(null),
+  task_id: id.nullable().optional().default(null),
+});
+
+
 export interface SessionInfo {
   id: string;
   created_at: string;
@@ -245,6 +383,9 @@ export const taskCreateSchema = z.object({
   priority: z.enum(TASK_PRIORITIES).optional().default("medium"),
   due_at: isoDate.nullable().optional(),
   project_id: id.nullable().optional(),
+  milestone_id: id.nullable().optional(),
+  parent_task_id: id.nullable().optional(),
+  estimated_minutes: z.number().int().min(1).max(10080).nullable().optional(),
 });
 export const taskUpdateSchema = z
   .object({
@@ -254,17 +395,22 @@ export const taskUpdateSchema = z
     priority: z.enum(TASK_PRIORITIES),
     due_at: isoDate.nullable(),
     project_id: id.nullable(),
+    milestone_id: id.nullable(),
+    parent_task_id: id.nullable(),
+    estimated_minutes: z.number().int().min(1).max(10080).nullable(),
   })
   .partial();
 export const taskListQuerySchema = z.object({
   status: z.enum([...TASK_STATUSES, "open", "all"]).optional().default("all"),
   view: z.enum(["today", "upcoming", "overdue", "completed", "all"]).optional().default("all"),
   project_id: id.optional(),
+  milestone_id: id.optional(),
+  parent_task_id: id.nullable().optional(),
   q: z.string().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(500).optional().default(200),
 });
 
-export const taskCategoryQuerySchema = taskListQuerySchema.pick({ project_id: true, limit: true }).extend({
+export const taskCategoryQuerySchema = taskListQuerySchema.pick({ project_id: true, milestone_id: true, limit: true }).extend({
   category: z.enum(TASK_CATEGORIES).default("open"),
   offset: z.coerce.number().int().nonnegative().default(0),
 });
@@ -304,6 +450,19 @@ export const projectCreateSchema = z.object({
 export const projectUpdateSchema = z
   .object({ name: shortText(200), description: z.string().max(5000), status: z.enum(PROJECT_STATUSES) })
   .partial();
+
+export const milestoneCreateSchema = z.object({
+  name: shortText(200),
+  description: z.string().max(5000).optional().default(""),
+  status: z.enum(MILESTONE_STATUSES).optional().default("planned"),
+  due_at: isoDate.nullable().optional(),
+});
+export const milestoneUpdateSchema = z.object({
+  name: shortText(200),
+  description: z.string().max(5000),
+  status: z.enum(MILESTONE_STATUSES),
+  due_at: isoDate.nullable(),
+}).partial();
 
 export const conversationCreateSchema = z.object({ title: z.string().trim().max(200).optional() });
 export const conversationUpdateSchema = z.object({ title: shortText(200) });
@@ -351,6 +510,127 @@ export type MemoryHistorySettings = z.infer<typeof memoryHistorySettingsSchema>;
 /** UI language. "system" follows the browser and falls back to English. */
 export const languagePreferenceSchema = z.enum(["system", ...LANGUAGES]);
 
+export const AI_PROVIDER_IDS = ["workers-ai", "groq", "gemini"] as const;
+export type AIProviderId = (typeof AI_PROVIDER_IDS)[number];
+export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification", "activity_categorization"] as const;
+export type AICapability = (typeof AI_CAPABILITIES)[number];
+
+export const aiProviderRouteSchema = z.object({
+  provider: z.enum(AI_PROVIDER_IDS),
+  model: shortText(160),
+  retries: z.number().int().min(0).max(5).default(2),
+  retryDelayMs: z.number().int().min(100).max(10_000).default(750),
+  fallback: z.array(z.object({
+    provider: z.enum(AI_PROVIDER_IDS),
+    model: shortText(160),
+  })).max(2).default([]),
+});
+export type AIProviderRoute = z.infer<typeof aiProviderRouteSchema>;
+
+export const DEFAULT_AI_ROUTING: Record<AICapability, AIProviderRoute> = {
+  chat: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  project_planning: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  daily_planning: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  automations: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  memory_checks: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  event_classification: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  activity_categorization: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+};
+
+export const aiRoutingSchema = z.object({
+  chat: aiProviderRouteSchema,
+  project_planning: aiProviderRouteSchema,
+  daily_planning: aiProviderRouteSchema,
+  automations: aiProviderRouteSchema,
+  memory_checks: aiProviderRouteSchema,
+  event_classification: aiProviderRouteSchema,
+  activity_categorization: aiProviderRouteSchema,
+});
+export const aiRoutingUpdateSchema = z.object({
+  chat: aiProviderRouteSchema.partial().optional(),
+  project_planning: aiProviderRouteSchema.partial().optional(),
+  daily_planning: aiProviderRouteSchema.partial().optional(),
+  automations: aiProviderRouteSchema.partial().optional(),
+  memory_checks: aiProviderRouteSchema.partial().optional(),
+  event_classification: aiProviderRouteSchema.partial().optional(),
+  activity_categorization: aiProviderRouteSchema.partial().optional(),
+});
+
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+const localClock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM in 24-hour time.");
+const availabilityWindowSchema = z.object({
+  start: localClock,
+  end: localClock,
+}).refine((window) => window.end > window.start, { message: "End time must be after start time." });
+
+const dayScheduleSchema = z.object({
+  enabled: z.boolean(),
+  windows: z.array(availabilityWindowSchema).max(4),
+}).superRefine((day, ctx) => {
+  const sorted = [...day.windows].sort((a, b) => a.start.localeCompare(b.start));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i]!.start < sorted[i - 1]!.end) {
+      ctx.addIssue({ code: "custom", message: "Working windows cannot overlap.", path: ["windows"] });
+      break;
+    }
+  }
+});
+
+export const workScheduleSchema = z.object({
+  days: z.object({
+    mon: dayScheduleSchema,
+    tue: dayScheduleSchema,
+    wed: dayScheduleSchema,
+    thu: dayScheduleSchema,
+    fri: dayScheduleSchema,
+    sat: dayScheduleSchema,
+    sun: dayScheduleSchema,
+  }),
+  breaks: z.array(z.object({
+    days: z.array(z.enum(WEEKDAYS)).min(1),
+    start: localClock,
+    end: localClock,
+  }).refine((range) => range.end > range.start, { message: "Break end must be after break start." })).max(12),
+  dailyCapacityMinutes: z.number().int().min(30).max(1440),
+  planningBufferMinutes: z.number().int().min(0).max(180),
+  autoGenerateDailyPlan: z.boolean(),
+  dailyPlanTime: localClock,
+});
+export type WorkSchedule = z.infer<typeof workScheduleSchema>;
+
+export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
+  days: {
+    mon: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    tue: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    wed: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    thu: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    fri: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    sat: { enabled: false, windows: [] },
+    sun: { enabled: true, windows: [{ start: "10:00", end: "17:00" }] },
+  },
+  breaks: [{ days: [...WEEKDAYS], start: "19:00", end: "20:00" }],
+  dailyCapacityMinutes: 480,
+  planningBufferMinutes: 15,
+  autoGenerateDailyPlan: true,
+  dailyPlanTime: "07:00",
+};
+
+export const availabilityOverrideSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** Replace the day's capacity entirely; zero means unavailable for work. */
+  available_minutes: z.number().int().min(0).max(1440).nullable().optional(),
+  /** Add/subtract capacity from the normal daily limit. */
+  extra_minutes: z.number().int().min(-1440).max(1440).optional().default(0),
+  blocked_windows: z.array(availabilityWindowSchema).max(8).optional().default([]),
+  added_windows: z.array(availabilityWindowSchema).max(8).optional().default([]),
+  note: z.string().trim().max(500).optional().default(""),
+});
+export type AvailabilityOverride = z.infer<typeof availabilityOverrideSchema>;
+
+export const availabilityOverrideUpdateSchema = availabilityOverrideSchema.omit({ date: true });
+
 export const settingsSchema = z.object({
   agentName: shortText(60),
   timezone: z.string().refine(isValidTimeZone, { message: "Unknown IANA timezone", params: { reason: "INVALID_TIMEZONE" } }),
@@ -374,10 +654,12 @@ export const settingsSchema = z.object({
    * value (saved by a newer version, before a rollback) reads as off instead of failing validation.
    */
   webSearch: webSearchSettingsSchema.catch({ ...DEFAULT_WEB_SEARCH }),
+  aiRouting: aiRoutingSchema.catch(DEFAULT_AI_ROUTING),
+  workSchedule: workScheduleSchema.catch(DEFAULT_WORK_SCHEDULE),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema
-  .omit({ limits: true, memoryHistory: true, webSearch: true })
+  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true, workSchedule: true })
   .partial()
   .extend({
     // Changes are still validated strictly; only reading stored settings is lenient.
@@ -385,6 +667,8 @@ export const settingsUpdateSchema = settingsSchema
     limits: limitsSchema.partial().optional(),
     memoryHistory: memoryHistorySettingsSchema.partial().optional(),
     webSearch: webSearchSettingsSchema.partial().optional(),
+    aiRouting: aiRoutingUpdateSchema.optional(),
+    workSchedule: workScheduleSchema.optional(),
   });
 
 export const loginSchema = z.object({ password: z.string().min(1).max(256) });
@@ -420,6 +704,7 @@ export const backupSchema = z.object({
     tasks: z.array(backupEntity({ id, title: z.string(), status: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     notes: z.array(backupEntity({ id, title: z.string(), content: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     projects: z.array(backupEntity({ id, name: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
+    milestones: z.array(backupEntity({ id, project_id: id, name: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     automations: z.array(backupEntity({ id, name: z.string(), kind: z.string(), schedule: z.unknown() })).default([]),
     /** Connection details only: no credentials, sessions or tool choices. Imported servers arrive disabled. */
     mcp_servers: z.array(backupEntity({ id, name: z.string(), url: z.string(), auth_type: z.string() })).default([]),

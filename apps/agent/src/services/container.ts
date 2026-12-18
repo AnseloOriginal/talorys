@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { Database } from "../db/database";
 import { TaskRepository } from "../db/repositories/tasks";
+import { MilestoneRepository } from "../db/repositories/milestones";
 import { MemoryRepository } from "../db/repositories/memories";
 import { NoteRepository, ProjectRepository } from "../db/repositories/notes";
 import { ConversationRepository } from "../db/repositories/conversations";
@@ -27,11 +28,18 @@ import { EventClassifier, type EventAiProviderGetter } from "../events/classifie
 import { EventRetentionService } from "../events/retention";
 import { EventDispatcher, type EventScheduler } from "../events/dispatcher";
 import { EventIngestionService } from "../events/ingestion";
+import { AIProviderCredentials } from "../ai/credentials";
+import { ActivityRepository } from "../db/repositories/activity";
+import { ActivityIntelligenceService } from "./activity-intelligence";
+import { AvailabilityService } from "./availability";
+import { DailyPlanningService } from "./daily-planner";
+import type { AIProvider } from "../ai/provider";
 
 /** All data services for the single owner, bound to one Durable Object's storage. */
 export interface Services {
   db: Database;
   tasks: TaskRepository;
+  milestones: MilestoneRepository;
   memories: MemoryRepository;
   notes: NoteRepository;
   projects: ProjectRepository;
@@ -60,11 +68,18 @@ export interface Services {
   eventRetention: EventRetentionService;
   eventDispatcher: EventDispatcher;
   eventIngestion: EventIngestionService;
+  aiCredentials: AIProviderCredentials;
+  activityRecords: ActivityRepository;
+  activityIntelligence: ActivityIntelligenceService;
+  availability: AvailabilityService;
+  dailyPlanner: DailyPlanningService;
 }
 
 export interface EventServiceHooks {
   scheduler?: EventScheduler;
   aiProvider?: EventAiProviderGetter;
+  activityProvider?: () => Promise<AIProvider | null>;
+  dailyPlanningProvider?: () => Promise<AIProvider | null>;
   onNotificationsChanged?: () => void;
 }
 
@@ -95,10 +110,21 @@ export function createServices(
   const memories = new MemoryRepository(db);
   const usage = new UsageService(db);
   const tasks = new TaskRepository(db);
+  const milestones = new MilestoneRepository(db);
   const notes = new NoteRepository(db);
   const projects = new ProjectRepository(db);
   const memoryHistory = new MemoryHistoryService(db, memories, settings, usage, activity, memoryHooks);
-
+  const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
+  const activityRecords = new ActivityRepository(db);
+  const availability = new AvailabilityService(db, settings);
+  const activityIntelligence = new ActivityIntelligenceService(
+    activityRecords, tasks, projects, milestones, settings, usage, activity,
+    eventHooks.activityProvider ?? (async () => null),
+  );
+  const dailyPlanner = new DailyPlanningService(
+    db, tasks, projects, milestones, availability, activityRecords, settings, usage, activity,
+    eventHooks.dailyPlanningProvider ?? (async () => null),
+  );
   const eventSourcesRepo = new EventSourceRepository(db);
   const eventsRepo = new EventRepository(db);
   const eventRulesRepo = new EventRuleRepository(db);
@@ -152,6 +178,7 @@ export function createServices(
   return {
     db,
     tasks,
+    milestones,
     memories,
     notes,
     projects,
@@ -171,7 +198,7 @@ export function createServices(
     memoryHistory,
     push,
     remote: new RemoteTokenService(db, settings, env.SESSION_SECRET),
-    taskPlans: new TaskPlanService(db, tasks, projects, activity),
+    taskPlans: new TaskPlanService(db, tasks, projects, milestones, activity),
     mcp: new McpService(db, env, activity),
     webSearch: new WebSearchService(env, settings, activity),
     eventSourcesRepo,
@@ -184,5 +211,10 @@ export function createServices(
     eventRetention,
     eventDispatcher,
     eventIngestion,
+    aiCredentials,
+    activityRecords,
+    activityIntelligence,
+    availability,
+    dailyPlanner,
   };
 }

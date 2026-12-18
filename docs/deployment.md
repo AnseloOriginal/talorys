@@ -6,28 +6,30 @@
 npx create-talorys@latest
 ```
 
-### Steps the installer performs
+### What the installer does
 
 | Step | Implementation |
 | --- | --- |
-| Check Node.js ≥ 22.12, templates, bundled Wrangler | `requirements.ts`, `scaffold.ts` |
-| Detect global `wrangler` / `cf` (informational) | `requirements.ts` |
-| Verify login or open browser OAuth (`wrangler login`) | `install.ts › ensureAuthenticated` |
-| Choose account (`wrangler whoami --json`) | `install.ts › chooseAccount` |
-| Allocate collision-free names | `install.ts › allocateNames` |
-| Prompt for password (hidden, strength-checked) | `ui.ts`, `secrets.ts` |
-| Write manifest `talorys.json` (no secrets) | `manifest.ts` |
-| Write Worker bundle, frontend, generated `wrangler.jsonc` files | `scaffold.ts`, `config.ts` |
-| Check the Workers AI model exists (no inference) | `wrangler ai models schema` |
-| Deploy the private Worker (creates the SQLite DO on first deploy) | `wrangler deploy` |
-| Store `OWNER_PASSWORD_HASH`, `SESSION_SECRET`, Web Push keys (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`), `MCP_CREDENTIAL_KEY` and `EVENT_CREDENTIAL_KEY` via stdin | `wrangler secret bulk` |
-| Create/reconcile the Pages project and deploy it | `wrangler pages project create`, `wrangler pages deploy` |
-| Verify through the public URL | `verify.ts` |
+| Check Node.js ≥ 22.12 and bundled Wrangler | `requirements.ts`, `scaffold.ts` |
+| Authenticate and choose the Cloudflare account | Wrangler OAuth / `wrangler whoami` |
+| Allocate a unique Worker name | `install.ts` |
+| Write the local manifest and deployable artifacts | `manifest.ts`, `scaffold.ts` |
+| Build a single Worker config with static frontend assets | `config.ts` |
+| Check Workers AI model availability | `wrangler ai models schema` |
+| Deploy one Worker with the SQLite Durable Object | `wrangler deploy` |
+| Store owner, session, push and integration secrets | `wrangler secret bulk` |
+| Verify the live `workers.dev` URL | `verify.ts` |
 
-The Worker is always deployed before Pages, because the Pages service binding
-refers to it.
+There is **one Cloudflare deployment resource**: a Worker that serves the web
+frontend and handles the API. The frontend is bundled as Worker static assets;
+`/api/*` requests are routed through the Worker first. No Pages project,
+Pages Function, service binding, or Pages permission is needed.
 
 ### Generated Worker config
+
+The installer writes `agent/wrangler.jsonc` using the same deployment model as
+`.github/workflows/deploy-cloudflare.yml` and
+`apps/agent/wrangler.standalone.jsonc`:
 
 ```jsonc
 {
@@ -35,60 +37,47 @@ refers to it.
   "main": "worker.js",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false,
-  "preview_urls": false,
+  "workers_dev": true,
+  "assets": {
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
   "ai": { "binding": "AI" },
-  "durable_objects": { "bindings": [{ "name": "TalorysAgent", "class_name": "TalorysAgent" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TalorysAgent"] }],
-  "vars": { "TALORYS_INSTALLATION_ID": "…", "TALORYS_DEPLOYED_VERSION": "…", "TALORYS_DEFAULT_TIMEZONE": "…", "TALORYS_AGENT_NAME": "…" }
+  "durable_objects": {
+    "bindings": [{ "name": "TalorysAgent", "class_name": "TalorysAgent" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TalorysAgent"] }]
 }
 ```
 
-### Generated Pages config
+The installer prints and records the actual `workers.dev` URL reported by
+Wrangler. The owner password is hashed locally; secrets are sent to Cloudflare
+through stdin and are never written to the manifest.
 
-```jsonc
-{
-  "name": "talorys-<id>-web",
-  "pages_build_output_dir": "./dist",
-  "compatibility_date": "2026-10-01",
-  "services": [{ "binding": "AGENT", "service": "talorys-<id>-agent" }]
-}
-```
+### Existing installations created by the older Pages installer
 
-## One Worker, without Pages
+Running `npx create-talorys@latest update` in an existing installation changes
+the existing Worker to serve both the frontend and API, then records its
+`workers.dev` URL. The existing Pages project is **not deleted**; it is simply
+no longer part of the active deployment. This avoids destructive cleanup and
+preserves the existing Worker and Durable Object data.
 
-`apps/agent/wrangler.standalone.jsonc` deploys the agent Worker with the web UI
-as static assets, so one Worker serves both. Use it with tools that deploy a
-single Worker:
+### Manual one-Worker deployment
+
+For a source checkout, the equivalent workflow is:
 
 ```bash
+npm ci
 npm run build -w @talorys/web
 cd apps/agent
 npx wrangler secret put OWNER_PASSWORD -c wrangler.standalone.jsonc
-npx wrangler secret put SESSION_SECRET -c wrangler.standalone.jsonc   # 32+ random characters
-npx wrangler deploy -c wrangler.standalone.jsonc
+npx wrangler secret put SESSION_SECRET -c wrangler.standalone.jsonc
+npx wrangler deploy --config wrangler.standalone.jsonc
 ```
 
-Push notifications are optional here; see [Push notifications](#push-notifications)
-to add the keys. To connect MCP servers that need a token, also set
-`MCP_CREDENTIAL_KEY` (see [Remote MCP servers](mcp.md#configuration)). To add
-GitHub webhook sources with encrypted signing secrets, set `EVENT_CREDENTIAL_KEY`
-(see [Event Ingestion Pipeline](event-ingestion.md)). For web
-search, set `TAVILY_API_KEY` or `EXA_API_KEY`, or optionally `YDC_API_KEY` for
-You.com, which also works without a key (see [Web search](web-search.md)).
-
-`OWNER_PASSWORD` is the plain password, for deploys that cannot hash it
-beforehand. It must pass the installer's strength check (10+ characters, mixed
-classes or 16+ characters, no common words); a weak one counts as not configured
-and `/api/health` reports `"password": false`. When `OWNER_PASSWORD_HASH` is set,
-it takes precedence.
-
-In this mode, changing `SESSION_SECRET` also discards a password changed in the
-UI: login reverts to `OWNER_PASSWORD`, and every device is signed out.
-
-The config names the Worker `talorys`, and `wrangler deploy` replaces any Worker
-of that name in the account. Change `name` (or pass `--name`) to deploy under
-another one.
+The standalone source config names the production Worker `talorys`; the
+installer uses a unique name per installation to avoid collisions.
 
 ## Push notifications
 
@@ -163,13 +152,14 @@ device limit. Existing production keys should not be rotated for this test.
 
 ## Idempotency and recovery
 
-- The manifest records the installation id; re-runs reuse the same names.
+- The manifest records the installation id; re-runs reuse the same Worker name.
 - Secrets that already exist are never overwritten (the password is not re-asked).
-- Existing Pages projects are reused; Workers are updated in place.
+- Workers are updated in place; Durable Object data is retained.
+- Legacy Pages projects are left untouched and are not used by the updated deployment.
 - Failures mark the manifest `failed` with completed steps; re-running resumes.
 - The installer never runs delete commands.
 - A non-empty directory without a manifest is refused, so nothing unrelated is overwritten.
-- New resource names are checked against existing Workers and Pages projects.
+- New resource names are checked against existing Workers.
 
 ## Updates
 
@@ -180,7 +170,8 @@ re-verifies. Schema migrations run transactionally inside the Durable Object.
 ## Permissions
 
 OAuth login (default) uses Wrangler's standard scopes. API tokens need Workers
-Scripts:Edit, Cloudflare Pages:Edit, Workers AI:Read and Account Settings:Read.
+Scripts:Edit, Workers AI:Read and Account Settings:Read. Cloudflare Pages:Edit
+is not required.
 A Global API Key is never required.
 
 ## Publishing the npm package (maintainers)

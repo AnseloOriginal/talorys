@@ -11,6 +11,8 @@ export const PUSH_SECRETS = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"] as const;
 export const MCP_SECRET = "MCP_CREDENTIAL_KEY";
 /** Encrypts recoverable event source signing secrets (e.g. GitHub webhooks) at rest. Optional: generic bearer-token sources still work without it. */
 export const EVENT_SECRET = "EVENT_CREDENTIAL_KEY";
+/** Encrypts Groq/Gemini API keys stored in the Durable Object database. */
+export const AI_PROVIDER_SECRET = "AI_PROVIDER_CREDENTIAL_KEY";
 
 export function validatePassword(password: string | undefined): string | undefined {
   if (!password) return "Please enter a password.";

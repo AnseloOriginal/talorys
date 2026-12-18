@@ -202,6 +202,8 @@ export type ClefRun = (request: ClefRequest, signal?: AbortSignal) => Promise<un
 
 /** Clef bills input tokens only. The response's own count wins over the ~4 characters per token estimate. */
 export function clefUsage(request: ClefRequest, response: unknown): Usage {
+  const providerUsage = (response as { __talorysUsage?: Usage } | null | undefined)?.__talorysUsage;
+  if (providerUsage && typeof providerUsage.model === "string") return providerUsage;
   const reported = tokenCount((response as { usage?: { prompt_tokens?: unknown } } | null | undefined)?.usage?.prompt_tokens);
   return modelUsage(CLEF_MODEL, true, tokenUsage(reported, estimateTokens(JSON.stringify(request))));
 }

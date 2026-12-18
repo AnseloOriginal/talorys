@@ -137,6 +137,29 @@ export function TaskPlanCard({ plan: initial }: { plan: TaskPlanDraft }) {
   const setTask = (clientId: string, patch: Partial<PlanTask>) =>
     setEditing((e) => e && { ...e, tasks: e.tasks.map((task) => (task.client_id === clientId ? { ...task, ...patch } : task)) });
 
+  const renderTask = (task: PlanTask, index: number) =>
+    editing ? (
+      <TaskEditor
+        key={task.client_id}
+        task={task}
+        index={index}
+        onChange={(patch) => setTask(task.client_id, patch)}
+        onRemove={() => setEditing((current) => current && { ...current, tasks: current.tasks.filter((item) => item.client_id !== task.client_id) })}
+      />
+    ) : (
+      <li key={task.client_id} className={cn("flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-3", task.parent_client_id && "ml-4 border-l border-border pl-4")}>
+        <div className="min-w-0 flex-1">
+          <p className="break-words text-sm text-fg">{task.parent_client_id ? "↳ " : ""}{task.title}</p>
+          {task.description && <p className="mt-0.5 line-clamp-2 break-words text-xs text-fg-muted">{task.description}</p>}
+          {task.estimated_minutes && <p className="mt-0.5 text-xs text-fg-subtle">Estimate: {task.estimated_minutes} min</p>}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {task.due && <DueChip task={task} locale={locale} />}
+          <Badge tone={PRIORITY_TONE[task.priority]}>{t(PRIORITY_LABEL[task.priority])}</Badge>
+        </div>
+      </li>
+    );
+
   return (
     <div role="group" aria-label={t("plan.proposedLabel")} className="rounded-lg border border-accent/30 bg-surface shadow-sm">
       <div className="flex items-start gap-2 border-b border-border px-3 py-2.5">
@@ -161,28 +184,20 @@ export function TaskPlanCard({ plan: initial }: { plan: TaskPlanDraft }) {
       {editing && <ProjectPicker project={editing.project} onChange={(project) => setEditing({ ...editing, project })} />}
 
       <ol className="divide-y divide-border" aria-label={t("plan.proposedTasks")}>
-        {plan.tasks.map((task, i) =>
-          editing ? (
-            <TaskEditor
-              key={task.client_id}
-              task={task}
-              index={i}
-              onChange={(patch) => setTask(task.client_id, patch)}
-              onRemove={() => setEditing({ ...editing, tasks: editing.tasks.filter((x) => x.client_id !== task.client_id) })}
-            />
-          ) : (
-            <li key={task.client_id} className="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="break-words text-sm text-fg">{task.title}</p>
-                {task.description && <p className="mt-0.5 line-clamp-2 break-words text-xs text-fg-muted">{task.description}</p>}
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                {task.due && <DueChip task={task} locale={locale} />}
-                <Badge tone={PRIORITY_TONE[task.priority]}>{t(PRIORITY_LABEL[task.priority])}</Badge>
-              </div>
-            </li>
-          ),
-        )}
+        {(plan.milestones ?? []).map((milestone) => (
+          <li key={milestone.client_id} className="px-3 py-2.5">
+            <div className="mb-1 flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-fg">{milestone.title}</span>
+              <Badge tone="accent">Milestone</Badge>
+              {milestone.due && <span className="text-xs text-fg-muted">{dueLabel(milestone.due, locale)}{milestone.due_suggested ? " · suggested" : ""}</span>}
+            </div>
+            {milestone.description && <p className="mb-1 text-xs text-fg-muted">{milestone.description}</p>}
+            <ol className="divide-y divide-border border-l border-border pl-2">
+              {plan.tasks.filter((task) => task.milestone_client_id === milestone.client_id).map((task) => renderTask(task, plan.tasks.indexOf(task)))}
+            </ol>
+          </li>
+        ))}
+        {plan.tasks.filter((task) => !task.milestone_client_id).map((task) => renderTask(task, plan.tasks.indexOf(task)))}
       </ol>
 
       {editing && plan.tasks.length === 0 && <p className="px-3 py-2 text-sm text-fg-muted">{t("plan.keepAtLeastOne")}</p>}

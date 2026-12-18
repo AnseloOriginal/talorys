@@ -31,7 +31,7 @@ try {
   assert.ok(files.includes("dist/cli.js"), "tarball contains the CLI");
   assert.ok(files.includes("templates/agent/worker.js"), "tarball contains the Worker bundle");
   assert.ok(files.includes("templates/web/dist/index.html"), "tarball contains the frontend");
-  assert.ok(files.some((f) => f.startsWith("templates/web/functions/api/")), "tarball contains the Pages Function");
+  assert.ok(!files.some((f) => f.startsWith("templates/web/functions/")), "tarball does not contain Pages Functions");
   assert.ok(!files.some((f) => f.includes(".dev.vars") || f.startsWith("src/") || f.startsWith("test/")), "no sources, tests or dev secrets");
   console.log(`  ${info.filename}: ${files.length} files, ${(info.size / 1024 / 1024).toFixed(2)} MB`);
 
@@ -100,13 +100,15 @@ try {
   assert.doesNotMatch(first.out, /packaged-Test-password-1/);
   const manifest = JSON.parse(readFileSync(join(work, "my-agent/talorys.json"), "utf8"));
   assert.equal(manifest.status, "deployed");
-  assert.match(manifest.public_url, /^https:\/\/talorys-[a-z0-9]{8}-web\.pages\.dev$/);
+  assert.match(manifest.public_url, /^https:\/\/talorys-[a-z0-9]{8}-agent\.example\.workers\.dev$/);
 
   console.log("• Repeated install is idempotent");
   const second = await run(["--yes", "--dir", "my-agent"]);
   assert.equal(second.code, 0, second.out);
   const state = JSON.parse(readFileSync(statePath, "utf8"));
-  assert.equal(Object.keys(state.pages.acc1).length, 1);
+  assert.equal(Object.keys(state.pages.acc1).length, 0);
+  assert.equal(Object.keys(state.workers.acc1).length, 1);
+  assert.equal(state.calls.some((c) => c.key.startsWith("pages")), false);
   assert.equal(state.calls.filter((c) => c.key === "secret bulk").length, 1);
 
   console.log("• status command");

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { DO_MIGRATIONS, generateAgentConfig, generateInstallationId, generatePagesConfig, resourceNames, toJsonc } from "../src/config";
+import { DO_MIGRATIONS, generateAgentConfig, generateInstallationId, resourceNames, toJsonc } from "../src/config";
 import { CliError, sanitize, explainWranglerFailure } from "../src/errors";
 import { checkNodeVersion, MIN_NODE } from "../src/requirements";
 import { writeManifest, type Manifest } from "../src/manifest";
@@ -32,15 +32,14 @@ describe("configuration generation", () => {
     expect(resourceNames("abcd1234")).toEqual({
       installationId: "abcd1234",
       workerName: "talorys-abcd1234-agent",
-      pagesProjectName: "talorys-abcd1234-web",
     });
     expect(() => resourceNames("../x")).toThrow();
   });
 
-  it("agent Worker is private, has AI, a SQLite DO and append-only migrations", () => {
+  it("single Worker serves assets and has AI, a SQLite DO and append-only migrations", () => {
     const cfg = stripJsonc(toJsonc(generateAgentConfig({ workerName: "w", installationId: "abcd1234", version: "1", timezone: "Europe/Paris", agentName: "Ada" })));
-    expect(cfg.workers_dev).toBe(false);
-    expect(cfg.preview_urls).toBe(false);
+    expect(cfg.workers_dev).toBe(true);
+    expect(cfg.assets).toEqual({ directory: "../web/dist", not_found_handling: "single-page-application", run_worker_first: ["/api/*"] });
     expect(cfg.ai).toEqual({ binding: "AI" });
     expect(cfg.durable_objects.bindings).toEqual([{ name: "TalorysAgent", class_name: "TalorysAgent" }]);
     expect(cfg.migrations).toEqual([{ tag: "v1", new_sqlite_classes: ["TalorysAgent"] }]);
@@ -55,10 +54,7 @@ describe("configuration generation", () => {
     expect(dev.workers_dev).toBe(false);
   });
 
-  it("Pages config binds the private Worker", () => {
-    const cfg = stripJsonc(toJsonc(generatePagesConfig({ pagesProjectName: "p", workerName: "w" })));
-    expect(cfg).toMatchObject({ name: "p", pages_build_output_dir: "./dist", services: [{ binding: "AGENT", service: "w" }] });
-  });
+
 });
 
 describe("manifest", () => {
@@ -132,7 +128,7 @@ describe("wrangler output handling", () => {
 
 describe("post-deploy verification", () => {
   it("passes against a healthy deployment", async () => {
-    const checks = await runChecks("https://x.pages.dev", fakeSite());
+    const checks = await runChecks("https://x.workers.dev", fakeSite());
     expect(checks.every((c) => c.ok)).toBe(true);
     expect(checks).toHaveLength(4);
   });
@@ -140,7 +136,7 @@ describe("post-deploy verification", () => {
   it("flags a backend that accepts anonymous private requests", async () => {
     const open = (async (url: string) =>
       new URL(url).pathname === "/api/tasks" ? Response.json({ tasks: [] }) : fakeSite()(url)) as typeof fetch;
-    const checks = await runChecks("https://x.pages.dev", open);
+    const checks = await runChecks("https://x.workers.dev", open);
     expect(checks.find((c) => c.name.includes("anonymous"))?.ok).toBe(false);
   });
 });

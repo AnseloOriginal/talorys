@@ -10,6 +10,8 @@ import {
   noteUpdateSchema,
   projectCreateSchema,
   projectUpdateSchema,
+  milestoneCreateSchema,
+  milestoneUpdateSchema,
   taskCategoryQuerySchema,
   taskCreateSchema,
   taskListQuerySchema,
@@ -30,6 +32,27 @@ function assertProject(c: { env: AppEnv["Bindings"] }, projectId: string | null 
   if (projectId && !c.env.agent.services.projects.get(projectId)) throw new ValidationError("Project does not exist.");
 }
 
+function normalizeTaskRelations(s: AppEnv["Bindings"]["agent"]["services"], input: {
+  project_id?: string | null;
+  milestone_id?: string | null;
+  parent_task_id?: string | null;
+}, existingId?: string) {
+  const parent = input.parent_task_id ? s.tasks.require(input.parent_task_id) : null;
+  if (existingId && parent?.id === existingId) throw new ValidationError("A task cannot be its own parent.");
+  const milestone = input.milestone_id ? s.milestones.require(input.milestone_id) : null;
+  if (parent) {
+    if (input.project_id === undefined) input.project_id = parent.project_id;
+    if (input.milestone_id === undefined) input.milestone_id = parent.milestone_id ?? null;
+    if (input.project_id !== parent.project_id || (input.milestone_id ?? null) !== (parent.milestone_id ?? null)) {
+      throw new ValidationError("A subtask must remain in its parent task's project and milestone.");
+    }
+  }
+  if (milestone) {
+    if (input.project_id === undefined) input.project_id = milestone.project_id;
+    if (input.project_id !== milestone.project_id) throw new ValidationError("A task's milestone must belong to the same project.");
+  }
+}
+
 // ---------- Today ----------
 
 dataRoutes.get("/today", (c) => c.json(buildToday(c.env.agent.services)));
@@ -45,28 +68,48 @@ dataRoutes.get("/tasks", (c) => {
 
 // Dashboard categories have their own contract so existing `view` consumers keep their filters.
 dataRoutes.get("/tasks/categories", (c) => {
-  const { category, project_id, limit, offset } = query(c, taskCategoryQuerySchema);
+  const { category, project_id, milestone_id, limit, offset } = query(c, taskCategoryQuerySchema);
   const s = c.env.agent.services;
   const at = new Date();
   const bounds = { now: at.toISOString(), nextDay: localDayBounds(s.settings.get().timezone, at).end };
   return c.json({
-    tasks: s.tasks.listCategory(category, bounds, limit, project_id, offset),
-    counts: s.tasks.counts(bounds, project_id),
+    tasks: s.tasks.listCategory(category, bounds, limit, project_id, offset, milestone_id),
+    counts: s.tasks.counts(bounds, project_id, milestone_id),
   });
 });
 
 dataRoutes.post("/tasks", async (c) => {
   const input = await body(c, taskCreateSchema);
+  const s = c.env.agent.services;
+  normalizeTaskRelations(s, input);
   assertProject(c, input.project_id);
-  return c.json({ task: c.env.agent.services.tasks.create(input) }, 201);
+  return c.json({ task: s.tasks.create(input) }, 201);
 });
 
 dataRoutes.get("/tasks/:id", (c) => c.json({ task: c.env.agent.services.tasks.require(c.req.param("id")) }));
 
 dataRoutes.patch("/tasks/:id", async (c) => {
   const patch = await body(c, taskUpdateSchema);
-  assertProject(c, patch.project_id);
-  return c.json({ task: c.env.agent.services.tasks.update(c.req.param("id"), patch) });
+  const s = c.env.agent.services;
+  const current = s.tasks.require(c.req.param("id"));
+  const changingParent = patch.parent_task_id !== undefined && patch.parent_task_id !== (current.parent_task_id ?? null);
+  const merged = {
+    ...patch,
+    project_id: patch.project_id !== undefined
+      ? patch.project_id
+      : changingParent && current.project_id === null
+        ? undefined
+        : current.project_id,
+    milestone_id: patch.milestone_id !== undefined
+      ? patch.milestone_id
+      : changingParent && !current.milestone_id
+        ? undefined
+        : current.milestone_id ?? null,
+    parent_task_id: patch.parent_task_id !== undefined ? patch.parent_task_id : current.parent_task_id ?? null,
+  };
+  normalizeTaskRelations(s, merged, current.id);
+  assertProject(c, merged.project_id);
+  return c.json({ task: s.tasks.update(current.id, { ...patch, project_id: merged.project_id, milestone_id: merged.milestone_id, parent_task_id: merged.parent_task_id }) });
 });
 
 dataRoutes.delete("/tasks/:id", (c) => {
@@ -193,6 +236,31 @@ dataRoutes.post("/projects", async (c) => {
 dataRoutes.patch("/projects/:id", async (c) => {
   const patch = await body(c, projectUpdateSchema);
   return c.json({ project: c.env.agent.services.projects.update(c.req.param("id"), patch) });
+});
+
+dataRoutes.get("/projects/:id/milestones", (c) => {
+  const s = c.env.agent.services;
+  const project = s.projects.require(c.req.param("id"));
+  return c.json({ milestones: s.milestones.list(project.id) });
+});
+
+dataRoutes.post("/projects/:id/milestones", async (c) => {
+  const input = await body(c, milestoneCreateSchema);
+  const s = c.env.agent.services;
+  const project = s.projects.require(c.req.param("id"));
+  return c.json({ milestone: s.milestones.create(project.id, input) }, 201);
+});
+
+dataRoutes.get("/milestones/:id", (c) => c.json({ milestone: c.env.agent.services.milestones.require(c.req.param("id")) }));
+
+dataRoutes.patch("/milestones/:id", async (c) => {
+  const input = await body(c, milestoneUpdateSchema);
+  return c.json({ milestone: c.env.agent.services.milestones.update(c.req.param("id"), input) });
+});
+
+dataRoutes.delete("/milestones/:id", (c) => {
+  c.env.agent.services.milestones.delete(c.req.param("id"));
+  return c.json({ deleted: true });
 });
 
 dataRoutes.delete("/projects/:id", (c) => {

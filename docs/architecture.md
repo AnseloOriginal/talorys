@@ -4,24 +4,35 @@
 
 | Component | Location | Runs on |
 | --- | --- | --- |
-| Web app (React, Vite, Tailwind, TanStack Query, React Router) | `apps/web/src` | Cloudflare Pages (static) |
-| API proxy | `apps/web/functions/api/[[path]].ts` | Pages Function |
+| Web app (React, Vite, Tailwind, TanStack Query, React Router) | `apps/web/src` | Cloudflare Worker static assets |
 | Agent Worker (Hono API + `TalorysAgent`) | `apps/agent/src` | Cloudflare Workers + Durable Objects |
-| Shared schemas, recurrence, crypto | `packages/shared` | Bundled into all of the above |
+| Shared schemas, recurrence, crypto | `packages/shared` | Bundled into the Worker and web app |
 | Installer | `packages/create-talorys` | The owner's machine (Node.js) |
 
-## Request flow
+## Production request flow
 
-1. The browser loads static assets from `https://<project>.pages.dev`.
-2. Calls to `/api/*` (same origin, cookie auth) invoke the Pages Function.
-3. The function forwards the **original request** to `env.AGENT.fetch(request)` —
-   a service binding to the private Worker. URL, method, headers and body are
-   preserved, so the Worker can validate `Origin`. Responses (including SSE
-   streams) are returned without buffering.
-4. The Worker forwards `/api/*` to `getAgentByName(env.TalorysAgent, "personal-agent")`.
-   The instance name is fixed server-side; clients cannot address other agents.
-   WebSocket upgrades are refused (the app uses HTTP + SSE only).
+1. The browser loads the React app from the installer's public `*.workers.dev` URL.
+2. The Worker's static-assets binding serves frontend files. The config uses
+   `not_found_handling: "single-page-application"` for client-side routes.
+3. `/api/*` requests are routed to the Worker first via
+   `assets.run_worker_first`; the Hono API handles authentication and requests.
+4. The Worker forwards API work to
+   `getAgentByName(env.TalorysAgent, "personal-agent")`. The instance name is
+   fixed server-side; clients cannot address other agents. WebSocket upgrades
+   are refused (the app uses HTTP + SSE only).
 5. `TalorysAgent.onRequest` runs the Hono app next to its SQLite database.
+
+The production installer and `.github/workflows/deploy-cloudflare.yml` both
+deploy this single-Worker architecture. No Pages project or service binding is
+involved in production.
+
+## Local development and legacy Pages proxy
+
+The repository retains `apps/web/functions/api/[[path]].ts` for the local
+Pages-proxy development workflow and compatibility with older two-resource
+deployments. It is not required by the production single-Worker deployment.
+The `npm run dev` script can still run the agent, local Pages proxy and Vite
+server together when developing that request path.
 
 ## TalorysAgent
 
@@ -258,6 +269,6 @@ migration 12 adds remote MCP server and tool tables; migration 13 adds the Event
 ## Free-tier choices
 
 No KV/D1/R2/Vectorize/Workflows. One Durable Object holds everything. Static
-assets are served without invoking Functions (Pages routes only `/api/*` to the
-function). Reminders and digests are deterministic. Chat context is bounded and
+assets are served by the Worker assets binding; `/api/*` requests run through
+the Worker first. Reminders and digests are deterministic. Chat context is bounded and
 summarized only after enough history overflows.

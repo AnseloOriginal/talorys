@@ -57,23 +57,21 @@ Or install it with [Appflare](https://appflare.dev), which deploys it as a
 ## 2. How it works
 
 ```
-Browser ──HTTPS──▶ Cloudflare Pages (React app + /api Pages Function)
-                         │  service binding (no public URL)
-                         ▼
-                   Private Worker (Hono router)
-                         │  getAgentByName("personal-agent")
-                         ▼
-                   TalorysAgent — Cloudflare Agents SDK Durable Object
-                     ├─ SQLite: conversations, memories, tasks, notes, projects,
-                     │          automations, sessions, settings, usage
-                     ├─ Workers AI: @cf/zai-org/glm-4.7-flash (streaming + tool calling)
-                     └─ Alarms: reminders and recurring schedules
+Browser ──HTTPS──▶ Cloudflare Worker (workers.dev)
+                         ├─ Static assets: React frontend
+                         └─ /api/*: Hono API
+                                  │ getAgentByName("personal-agent")
+                                  ▼
+                         TalorysAgent — Cloudflare Agents SDK Durable Object
+                           ├─ SQLite: conversations, memories, tasks, notes, projects,
+                           │          automations, sessions, settings, usage
+                           ├─ Workers AI: @cf/zai-org/glm-4.7-flash (streaming + tool calling)
+                           └─ Alarms: reminders and recurring schedules
 ```
 
-- The browser only ever talks to your `*.pages.dev` site. `/api/*` requests run a
-  Pages Function that forwards them over a **service binding** to the agent Worker.
-- The agent Worker is deployed with `workers_dev: false` and `preview_urls: false`:
-  it has **no public URL**.
+- The same Worker serves the frontend and API from one `workers.dev` origin.
+- Static assets are served by the Worker assets binding; `/api/*` is routed
+  through the Worker first.
 - Authentication and authorization happen in the Worker, not the frontend.
 - Chat responses stream as Server-Sent Events end-to-end.
 
@@ -83,13 +81,12 @@ More detail: [docs/architecture.md](docs/architecture.md).
 
 | Service | Used for | Free plan |
 | --- | --- | --- |
-| Cloudflare Pages | Frontend + Pages Function | Yes |
-| Cloudflare Workers | Private API Worker | Yes |
+| Cloudflare Workers | Frontend + API | Yes |
 | Durable Objects (SQLite) | All data, scheduling alarms | Yes |
 | Workers AI | Chat model (`@cf/zai-org/glm-4.7-flash`) | Yes, daily allocation |
 
-Talorys does **not** provision R2, D1, KV, Vectorize, AI Search, Workflows or any
-paid service.
+Talorys does **not** provision Cloudflare Pages, R2, D1, KV, Vectorize, AI
+Search, Workflows or any paid service for the standard single-Worker install.
 
 ## 4. Deploy
 
@@ -99,22 +96,25 @@ npx create-talorys@latest
 
 The installer:
 
-1. Checks Node.js (22.12+) and uses its bundled Wrangler CLI (any globally installed `wrangler`/`cf` is detected but not required).
-2. Verifies your Cloudflare login, or **opens Cloudflare's authorization page in your browser**.
+1. Checks Node.js (22.12+) and uses its bundled Wrangler CLI.
+2. Verifies your Cloudflare login, or opens Cloudflare's authorization page.
 3. Lets you choose an account (if you have several) and an agent name.
-4. Asks for an owner password (hidden input, strength-checked). It is hashed locally with PBKDF2-SHA256 and stored only as a Cloudflare secret.
-5. Generates a 256-bit session secret, a Web Push key pair, and unique resource names (`talorys-<id>-agent`, `talorys-<id>-web`).
-6. Deploys the private Worker (creating its SQLite Durable Object), stores secrets, creates and deploys the Pages project with the service binding.
-7. Verifies the live deployment (frontend, auth endpoint, unauthenticated rejection, storage health) **without** running any AI inference.
-8. Prints the real `https://….pages.dev` URL reported by Cloudflare.
+4. Asks for an owner password (hidden input, strength-checked). It is hashed
+   locally with PBKDF2-SHA256 and stored only as a Cloudflare secret.
+5. Generates a session secret, Web Push key pair and a unique Worker name.
+6. Builds one Worker with static frontend assets, a SQLite Durable Object and
+   Workers AI; stores secrets without writing them to disk.
+7. Verifies the frontend, authentication endpoint, anonymous API rejection and
+   storage health without running AI inference.
+8. Prints the actual `workers.dev` URL reported by Wrangler.
 
 It writes a `talorys/` directory containing `talorys.json` (installation id,
-account id, resource names, URL — **no secrets**) and the deployable artifacts.
+account id, Worker name and URL — **no secrets**) and deployable artifacts.
 Keep it for updates.
 
 **Interrupted?** Run the same command again in the same place. It reconciles
-what already exists: no duplicate resources, no password re-prompt if the
-password is already configured, and **no data is ever deleted**.
+the existing Worker, preserves secrets and Durable Object data, and never
+deletes resources.
 
 Non-interactive installs: `TALORYS_OWNER_PASSWORD=... npx create-talorys@latest --yes --account-id <id>`
 (with `CLOUDFLARE_API_TOKEN` set if you are not logged in).
@@ -125,12 +125,12 @@ Browser login uses Wrangler's standard OAuth flow — no Global API Key. If you
 use an API token instead, it needs:
 
 - Account › Workers Scripts › Edit
-- Account › Cloudflare Pages › Edit
 - Account › Workers AI › Read
 - Account › Account Settings › Read
 - User › User Details › Read (optional; shows your email)
 
-See [docs/deployment.md](docs/deployment.md).
+Cloudflare Pages permissions are not needed. See
+[docs/deployment.md](docs/deployment.md).
 
 ## 5. Access
 
@@ -211,9 +211,11 @@ npm install
 npm run dev
 ```
 
-`npm run dev` starts the agent Worker (`wrangler dev`, port 8787), the Pages
+`npm run dev` starts the agent Worker (`wrangler dev`, port 8787), the local Pages
 Function proxy with its service binding (`wrangler pages dev`, port 8788) and
-the Vite UI (http://localhost:5173) in one terminal. It creates
+the Vite UI (http://localhost:5173) in one terminal. The Pages proxy is for
+local development and legacy deployments; production uses the single Worker.
+It creates
 `apps/agent/.dev.vars` with a local password (`talorys-dev-password`, override
 with `TALORYS_DEV_PASSWORD`) and uses the deterministic mock AI provider, so no
 Cloudflare login is needed. State persists in `.wrangler/state`.
@@ -256,8 +258,8 @@ and transactionally on first request. Also available: `status` and `doctor`.
 | Problem | Fix |
 | --- | --- |
 | Installer stopped midway | Re-run the same command; it resumes. |
-| "did not pass its health checks yet" | New `pages.dev` sites can take a few minutes. Re-run. |
-| Permission errors | Use an account where you can edit Workers and Pages, or a token with the permissions above. |
+| "did not pass its health checks yet" | New `workers.dev` deployments can take a short time to become reachable. Re-run. |
+| Permission errors | Use an account where you can edit Workers, or a token with the permissions above. |
 | Chat says the AI allocation is used up | Wait for the daily reset; or enable Demo mode in Settings → AI. |
 | Locked out after failed logins | Wait 15 minutes, or reset the password with the CLI. |
 
@@ -267,8 +269,8 @@ and transactionally on first request. Also available: `status` and `doctor`.
 ## Repository layout
 
 ```
-apps/agent              Private Worker: Hono API, TalorysAgent, tools, SQLite repositories
-apps/web                React + Vite app, Pages Function (functions/api/[[path]].ts)
+apps/agent              Worker: Hono API, TalorysAgent, tools, SQLite repositories
+apps/web                React + Vite app and static assets; legacy Pages proxy for local dev
 packages/shared         Zod schemas, types, recurrence/DST logic, password hashing
 packages/create-talorys The one-command installer (npm package)
 tests/e2e               Playwright UI tests

@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router";
 import type { Project } from "@talorys/shared";
 import { ArrowLeft, ArrowUpRight, CheckCircle2, Circle, CircleDot, FolderKanban, MessageSquare, Plus } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNotice, Input, PageHeader, Select, Spinner } from "../components/ui";
-import { keys, useApiMutation, useProject, useProjects, useProjectTasks, useTimezone } from "../hooks/queries";
+import { keys, useApiMutation, useProject, useProjects, useProjectTasks, useProjectMilestones, useTimezone } from "../hooks/queries";
 import { api, ApiError } from "../lib/api";
 import { formatDue } from "../lib/utils";
 import { useI18n } from "../lib/i18n";
@@ -69,6 +69,16 @@ function ProjectDetail({ id }: { id: string }) {
   const tz = useTimezone();
   const detail = useProject(id);
   const tasks = useProjectTasks(id);
+  const milestones = useProjectMilestones(id);
+  const [milestoneName, setMilestoneName] = useState("");
+  const createMilestone = useApiMutation(
+    (name: string) => api(`/projects/${id}/milestones`, { method: "POST", body: { name } }),
+    {
+      invalidate: [keys.projectMilestones(id), [...keys.projectDetails, id], keys.today],
+      success: "Milestone created",
+      onSuccess: () => setMilestoneName(""),
+    },
+  );
   const update = useApiMutation((status: Project["status"]) => api(`/projects/${id}`, { method: "PATCH", body: { status } }), {
     invalidate: [keys.projects, [...keys.projectDetails, id], keys.today],
     success: t("projects.saved"),
@@ -101,6 +111,50 @@ function ProjectDetail({ id }: { id: string }) {
           <Link to={`/chat?prompt=${encodeURIComponent(planningPrompt)}`} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90"><MessageSquare className="h-4 w-4" />{t("projects.plan")}</Link>
         </div>
       </div>
+      <section className="mb-8">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">Milestones</h2>
+            <p className="mt-0.5 text-xs text-fg-muted">Break this project into outcomes and track their task progress.</p>
+          </div>
+        </div>
+        <form
+          className="mb-3 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (milestoneName.trim()) createMilestone.mutate(milestoneName.trim());
+          }}
+        >
+          <Input value={milestoneName} onChange={(event) => setMilestoneName(event.target.value)} maxLength={200} placeholder="New milestone name" aria-label="New milestone name" />
+          <Button type="submit" disabled={!milestoneName.trim()} loading={createMilestone.isPending}><Plus className="h-4 w-4" />Add milestone</Button>
+        </form>
+        {milestones.error ? <ErrorNotice error={milestones.error} onRetry={() => void milestones.refetch()} /> : milestones.isLoading ? (
+          <div className="flex justify-center py-6"><Spinner /></div>
+        ) : !milestones.data?.length ? (
+          <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-fg-muted">No milestones yet. Add one to organize this project's work.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {milestones.data.map((milestone) => (
+              <li key={milestone.id} className="rounded-xl border border-border bg-surface p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="min-w-0 font-medium [overflow-wrap:anywhere]">{milestone.name}</h3>
+                  <Badge tone={milestone.status === "completed" ? "success" : milestone.status === "in_progress" ? "accent" : "neutral"}>{milestone.status.replace("_", " ")}</Badge>
+                </div>
+                {milestone.description && <p className="mt-1 text-xs text-fg-muted">{milestone.description}</p>}
+                <div className="mt-4 flex items-center justify-between text-xs text-fg-muted">
+                  <span>{milestone.task_counts.completed} / {milestone.task_counts.total} leaf tasks complete</span>
+                  <span className="tabular-nums">{milestone.progress}%</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-tertiary">
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${milestone.progress}%` }} />
+                </div>
+                {milestone.due_at && <p className="mt-2 text-xs text-fg-subtle">Due {formatDue(milestone.due_at, tz, i18n.locale)}</p>}
+                <Link to={`/chat?prompt=${encodeURIComponent(`Help me plan the tasks for milestone "${milestone.name}" in project "${project.name}".`)}`} className="mt-3 inline-flex text-xs font-medium text-accent hover:underline">Plan milestone tasks <ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">{t("projects.nextTasks")}</h2>
         <Link to={`/tasks?project=${id}&new=1`} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"><Plus className="h-4 w-4" />{t("projects.addTask")}</Link>

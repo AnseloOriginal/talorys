@@ -5,7 +5,8 @@ import type { Database } from "./database";
  *
  * Rules:
  *  - Never edit or reorder an existing migration; add a new one.
- *  - Migrations must be non-destructive (no DROP of owner data).
+ *  - Never drop owner data. A temporary *_legacy table may be dropped only after its rows
+ *    have been copied into the replacement table in the same migration transaction.
  *  - All tables are prefixed `tal_` so they never collide with the
  *    Agents SDK's internal `cf_agents_*` tables.
  */
@@ -546,6 +547,128 @@ export const MIGRATIONS: Migration[] = [
         entity_id TEXT NOT NULL,
         deleted_at TEXT NOT NULL,
         PRIMARY KEY (entity, entity_id)
+      )`,
+    ],
+  },
+  {
+    version: 15,
+    name: "project milestones and task hierarchy",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_milestones (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES tal_projects(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','completed')),
+        due_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_milestones_project ON tal_milestones(project_id, status, due_at)`,
+      `ALTER TABLE tal_tasks ADD COLUMN milestone_id TEXT REFERENCES tal_milestones(id) ON DELETE SET NULL`,
+      `ALTER TABLE tal_tasks ADD COLUMN parent_task_id TEXT REFERENCES tal_tasks(id) ON DELETE CASCADE`,
+      `ALTER TABLE tal_tasks ADD COLUMN estimated_minutes INTEGER`,
+      `CREATE INDEX IF NOT EXISTS tal_tasks_milestone ON tal_tasks(milestone_id, status, due_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_tasks_parent ON tal_tasks(parent_task_id)`,
+      // Expand the offline sync entity allow-list without changing an already-applied migration.
+      `DROP INDEX IF EXISTS tal_sync_mutations_created`,
+      `ALTER TABLE tal_sync_mutations RENAME TO tal_sync_mutations_legacy`,
+      `CREATE TABLE tal_sync_mutations (
+        mutation_id TEXT PRIMARY KEY,
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
+        entity_id TEXT NOT NULL,
+        applied INTEGER NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `INSERT INTO tal_sync_mutations SELECT * FROM tal_sync_mutations_legacy`,
+      `DROP TABLE tal_sync_mutations_legacy`,
+      `CREATE INDEX tal_sync_mutations_created ON tal_sync_mutations(created_at)`,
+      `ALTER TABLE tal_sync_tombstones RENAME TO tal_sync_tombstones_legacy`,
+      `CREATE TABLE tal_sync_tombstones (
+        entity TEXT NOT NULL CHECK (entity IN ('task','note','project','milestone')),
+        entity_id TEXT NOT NULL,
+        deleted_at TEXT NOT NULL,
+        PRIMARY KEY (entity, entity_id)
+      )`,
+      `INSERT INTO tal_sync_tombstones SELECT * FROM tal_sync_tombstones_legacy`,
+      `DROP TABLE tal_sync_tombstones_legacy`,
+    ],
+  },
+  {
+    version: 16,
+    name: "encrypted external AI provider credentials",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_ai_provider_credentials (
+        provider TEXT PRIMARY KEY CHECK (provider IN ('groq','gemini')),
+        ciphertext TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 17,
+    name: "local computer activity intelligence",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_activity_events (
+        id TEXT PRIMARY KEY,
+        bucket_id TEXT NOT NULL,
+        bucket_client TEXT NOT NULL DEFAULT '',
+        bucket_type TEXT NOT NULL DEFAULT '',
+        event_id TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        duration_seconds REAL NOT NULL DEFAULT 0,
+        application TEXT,
+        window_title TEXT,
+        browser_url TEXT,
+        is_idle INTEGER NOT NULL DEFAULT 0,
+        raw_json TEXT NOT NULL,
+        classification_status TEXT NOT NULL DEFAULT 'pending'
+          CHECK (classification_status IN ('pending','matched','unallocated','ignored')),
+        project_id TEXT REFERENCES tal_projects(id) ON DELETE SET NULL,
+        milestone_id TEXT REFERENCES tal_milestones(id) ON DELETE SET NULL,
+        task_id TEXT REFERENCES tal_tasks(id) ON DELETE SET NULL,
+        confidence REAL,
+        rationale TEXT,
+        provider TEXT,
+        model TEXT,
+        categorized_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(bucket_id, event_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_time ON tal_activity_events(occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_pending ON tal_activity_events(classification_status, occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_project ON tal_activity_events(project_id, occurred_at)`,
+      `CREATE INDEX IF NOT EXISTS tal_activity_events_task ON tal_activity_events(task_id, occurred_at)`,
+    ],
+  },
+  {
+    version: 18,
+    name: "date-specific availability overrides",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_availability_overrides (
+        local_date TEXT PRIMARY KEY,
+        available_minutes INTEGER,
+        extra_minutes INTEGER NOT NULL DEFAULT 0,
+        blocked_windows TEXT NOT NULL DEFAULT '[]',
+        added_windows TEXT NOT NULL DEFAULT '[]',
+        note TEXT NOT NULL DEFAULT '',
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
+  {
+    version: 19,
+    name: "persist daily planning snapshots",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_daily_plans (
+        local_date TEXT PRIMARY KEY,
+        timezone TEXT NOT NULL,
+        plan_json TEXT NOT NULL,
+        provider TEXT,
+        model TEXT,
+        generated_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       )`,
     ],
   },

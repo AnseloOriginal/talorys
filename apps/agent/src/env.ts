@@ -2,6 +2,8 @@ import type { TalorysAgent } from "./agent/talorys-agent";
 
 export interface Env {
   AI?: Ai;
+  /** Random 256-bit key used to encrypt Groq/Gemini API keys at rest in the Durable Object database. */
+  AI_PROVIDER_CREDENTIAL_KEY?: string;
   TalorysAgent: DurableObjectNamespace<TalorysAgent>;
   /** PBKDF2 hash of the owner password, set by the installer as a Worker secret. */
   OWNER_PASSWORD_HASH?: string;

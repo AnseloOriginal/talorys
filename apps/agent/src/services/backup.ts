@@ -10,6 +10,7 @@ import {
   EVENT_STATUSES,
   MEMORY_CATEGORIES,
   MEMORY_STATUSES,
+  MILESTONE_STATUSES,
   TALORYS_VERSION,
   backupSchema,
   eventRuleActionSchema,
@@ -50,6 +51,7 @@ export function exportData(s: Services): Backup {
       tasks: db.all(`SELECT * FROM tal_tasks ORDER BY created_at`),
       notes: db.all(`SELECT * FROM tal_notes ORDER BY created_at`),
       projects: db.all(`SELECT * FROM tal_projects ORDER BY created_at`),
+      milestones: db.all(`SELECT * FROM tal_milestones ORDER BY created_at`),
       automations: db
         .all<Record<string, unknown>>(`SELECT id, name, kind, message, schedule, enabled, created_at, updated_at FROM tal_automations`)
         .map((a) => ({ ...a, schedule: JSON.parse(String(a.schedule)), enabled: a.enabled === 1 })),
@@ -108,6 +110,7 @@ export interface ImportSummary {
   tasks: number;
   notes: number;
   projects: number;
+  milestones: number;
   automations: number;
   /** Imported automations always arrive paused; the owner enables them. */
   automations_paused: number;
@@ -176,6 +179,23 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
       );
     }
     const projectExists = (id: unknown) => typeof id === "string" && !!db.one(`SELECT 1 AS x FROM tal_projects WHERE id = ?`, id);
+    const milestoneExists = (id: unknown, projectId?: unknown) =>
+      typeof id === "string" && !!db.one(
+        `SELECT 1 AS x FROM tal_milestones WHERE id = ?${typeof projectId === "string" ? " AND project_id = ?" : ""}`,
+        ...(typeof projectId === "string" ? [id, projectId] : [id]),
+      );
+    for (const m of d.milestones) {
+      if (!projectExists(m.project_id)) continue;
+      db.run(
+        `INSERT INTO tal_milestones (id, project_id, name, description, status, due_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, name = excluded.name,
+           description = excluded.description, status = excluded.status, due_at = excluded.due_at, updated_at = excluded.updated_at
+         WHERE excluded.updated_at > tal_milestones.updated_at`,
+        m.id, m.project_id, m.name, str(m.description),
+        pick(m.status, MILESTONE_STATUSES, "planned"), strOrNull(m.due_at), m.created_at, iso(m.updated_at),
+      );
+    }
     for (const c of d.conversations) {
       // Summaries go into the system prompt but are invisible in the UI, so imported ones are
       // dropped and regenerated from the (visible) messages when needed.
@@ -228,17 +248,54 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
       db.run(`UPDATE tal_memories SET superseded_by = ? WHERE id = ?`, link.superseded_by, link.id);
     }
     for (const t of d.tasks) {
+      const projectId = projectExists(t.project_id) ? t.project_id as string : null;
+      const milestoneId = t.milestone_id === undefined
+        ? db.one<{ milestone_id: string | null }>(`SELECT milestone_id FROM tal_tasks WHERE id = ?`, t.id)?.milestone_id ?? null
+        : milestoneExists(t.milestone_id, projectId) ? t.milestone_id : null;
+      const existingTiming = db.one<{ estimated_minutes: number | null }>(`SELECT estimated_minutes FROM tal_tasks WHERE id = ?`, t.id);
+      const estimatedMinutes = t.estimated_minutes === undefined
+        ? existingTiming?.estimated_minutes ?? null
+        : typeof t.estimated_minutes === "number" && Number.isInteger(t.estimated_minutes) && t.estimated_minutes >= 1 && t.estimated_minutes <= 10080
+          ? t.estimated_minutes : null;
+      const existingParent = db.one<{ parent_task_id: string | null }>(`SELECT parent_task_id FROM tal_tasks WHERE id = ?`, t.id);
+      const parentId = t.parent_task_id === undefined ? existingParent?.parent_task_id ?? null : null;
       db.run(
-        `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, created_at, updated_at, completed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO tal_tasks (id, title, description, status, priority, due_at, project_id, milestone_id, parent_task_id, estimated_minutes, created_at, updated_at, completed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, description = excluded.description, status = excluded.status,
-           priority = excluded.priority, due_at = excluded.due_at, project_id = excluded.project_id, updated_at = excluded.updated_at,
-           completed_at = excluded.completed_at
+           priority = excluded.priority, due_at = excluded.due_at, project_id = excluded.project_id,
+           milestone_id = excluded.milestone_id, parent_task_id = excluded.parent_task_id,
+           estimated_minutes = excluded.estimated_minutes, updated_at = excluded.updated_at, completed_at = excluded.completed_at
          WHERE excluded.updated_at > tal_tasks.updated_at`,
         t.id, t.title, str(t.description), pick(t.status, ["todo", "in_progress", "done"], "todo"),
         pick(t.priority, ["low", "medium", "high", "urgent"], "medium"), strOrNull(t.due_at),
-        projectExists(t.project_id) ? t.project_id : null, t.created_at, iso(t.updated_at), strOrNull(t.completed_at),
+        projectId, milestoneId, parentId, estimatedMinutes, t.created_at, iso(t.updated_at), strOrNull(t.completed_at),
       );
+    }
+    // Restore parent links after every task exists. Validate same-scope links and reject cycles
+    // because backup input is untrusted and bypasses the normal task repository validators.
+    const proposedParents = new Map<string, string>();
+    for (const task of d.tasks) {
+      if (typeof task.parent_task_id === "string" && task.parent_task_id !== task.id) proposedParents.set(task.id, task.parent_task_id);
+    }
+    for (const [childId, parentId] of proposedParents) {
+      let cursor: string | undefined = parentId;
+      const visited = new Set<string>([childId]);
+      let cyclic = false;
+      while (cursor) {
+        if (visited.has(cursor)) { cyclic = true; break; }
+        visited.add(cursor);
+        cursor = proposedParents.get(cursor);
+      }
+      if (cyclic) {
+        proposedParents.delete(childId);
+        continue;
+      }
+      const child = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, childId);
+      const parent = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, parentId);
+      if (child && parent && child.project_id === parent.project_id && child.milestone_id === parent.milestone_id) {
+        db.run(`UPDATE tal_tasks SET parent_task_id = ? WHERE id = ?`, parentId, childId);
+      }
     }
     for (const n of d.notes) {
       db.run(
@@ -474,6 +531,7 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
       tasks: d.tasks.length,
       notes: d.notes.length,
       projects: d.projects.length,
+      milestones: d.milestones.length,
       automations,
       automations_paused: automations,
       mcp_servers: mcpServers,

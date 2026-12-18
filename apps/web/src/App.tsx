@@ -8,6 +8,7 @@ import { Spinner, ErrorNotice } from "./components/ui";
 import { Logo } from "./components/Logo";
 import { useI18n } from "./lib/i18n";
 import { OfflineSyncControl } from "./components/OfflineSyncControl";
+import { ActivityWatchCollector } from "./components/ActivityWatchCollector";
 
 const TodayPage = lazy(() => import("./pages/TodayPage"));
 const MemoryPage = lazy(() => import("./pages/MemoryPage"));
@@ -16,6 +17,8 @@ const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
 const AutomationsPage = lazy(() => import("./pages/AutomationsPage"));
 const EventsPage = lazy(() => import("./pages/EventsPage"));
+const ReportsPage = lazy(() => import("./pages/ReportsPage"));
+const PlannerPage = lazy(() => import("./pages/PlannerPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const McpOAuthCallback = lazy(() => import("./components/McpServersCard").then((m) => ({ default: m.McpOAuthCallback })));
 
@@ -53,12 +56,15 @@ export function App() {
           <Route path="notes/:noteId?" element={<Lazy><NotesPage /></Lazy>} />
           <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
           <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
+          <Route path="reports" element={<Lazy><ReportsPage /></Lazy>} />
+          <Route path="planner" element={<Lazy><PlannerPage /></Lazy>} />
           <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
           <Route path="settings/mcp-oauth" element={<Lazy><McpOAuthCallback /></Lazy>} />
           <Route path="*" element={<Navigate to="/today" replace />} />
         </Route>
       </Routes>
       <OfflineSyncControl />
+      <ActivityWatchCollector />
     </>
   );
 }

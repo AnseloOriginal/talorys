@@ -902,8 +902,8 @@ describe("P3 #11 — Migration 13 compatibility (fresh install, v12 -> v13 upgra
 
       // 1. Fresh DO applies all migrations, including the newer offline-sync migration.
       expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
-      expect(LATEST_SCHEMA_VERSION).toBe(14);
-      expect(migrate(db)).toBe(14);
+      expect(LATEST_SCHEMA_VERSION).toBeGreaterThanOrEqual(14);
+      expect(migrate(db)).toBe(LATEST_SCHEMA_VERSION);
 
       // 2. Simulate upgrading from a v12 (v0.3.0) database with pre-existing personal data
       const task = agent.services.tasks.create({ title: "Pre-upgrade task" });

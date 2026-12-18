@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { type Automation, type AutomationKind, type AutomationRun, type ScheduleSpec, getZonedParts, scheduleSpecSchema, upcomingRuns } from "@talorys/shared";
-import { AlarmClock, Bell, Bot, CalendarClock, ChevronDown, History, ListChecks, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { Activity, AlarmClock, Bell, Bot, CalendarClock, ChevronDown, History, ListChecks, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { Badge, Button, Card, ConfirmDialog, Dialog, EmptyState, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch, Textarea } from "../components/ui";
 import { keys, useApiMutation, useAutomationRuns, useAutomations } from "../hooks/queries";
 import { api } from "../lib/api";
@@ -183,6 +183,29 @@ export default function AutomationsPage() {
                   </div>
                 ))}
               </div>
+            </section>
+          )}
+          {data.system_automations?.length > 0 && (
+            <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wider text-fg-subtle">System automations · protected</h2>
+              <Card>
+                <ul className="divide-y divide-border">
+                  {data.system_automations.map((automation) => (
+                    <li key={automation.id} className="flex items-start gap-3 px-4 py-3">
+                      <div className="mt-0.5 rounded-lg bg-accent-soft p-2 text-accent"><Activity className="h-4 w-4" /></div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-medium">{automation.name}</p>
+                          <Badge tone="success">System managed</Badge>
+                          <Badge>{automation.cadence}</Badge>
+                        </div>
+                        <p className="mt-1 text-xs leading-5 text-fg-muted">{automation.description}</p>
+                      </div>
+                      <span className="shrink-0 text-xs text-fg-subtle">Protected</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             </section>
           )}
           {active.length > 0 && (

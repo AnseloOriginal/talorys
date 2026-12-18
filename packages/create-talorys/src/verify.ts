@@ -14,9 +14,9 @@ export interface VerifyOptions {
 }
 
 /**
- * Non-inference post-deploy verification through the public Pages URL:
+ * Non-inference post-deploy verification through the public workers.dev URL:
  *  1. the frontend responds,
- *  2. the session endpoint is reachable (Pages Function → service binding → Worker),
+ *  2. the session endpoint is reachable (Worker API handler),
  *  3. an unauthenticated private request is rejected,
  *  4. storage is initialized and owner credentials are configured (/api/health).
  * Retries with backoff to absorb pages.dev / certificate propagation delays.
@@ -73,7 +73,7 @@ export async function runChecks(baseUrl: string, fetchFn: FetchLike, deadline = 
     if (res.status !== 200) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { authenticated?: boolean };
     if (data.authenticated !== false) throw new Error("Unexpected session state");
-    return "Pages Function reached the private Worker";
+    return "Worker API endpoint reachable";
   });
   await check("Private API rejects anonymous requests", async (get) => {
     const res = await get(`${url}/api/tasks`);
