@@ -1,12 +1,15 @@
 import {
   noteCreateSchema,
   noteUpdateSchema,
+  milestoneCreateSchema,
+  milestoneUpdateSchema,
   projectCreateSchema,
   projectUpdateSchema,
   taskCreateSchema,
   taskUpdateSchema,
   getZonedParts,
   zonedTimeToUtc,
+  type Milestone,
   type Note,
   type Project,
   type Settings,
@@ -84,9 +87,10 @@ async function filteredTasks(path: string, all: Task[]): Promise<unknown> {
   if (url.pathname === "/tasks/categories") {
     const category = (url.searchParams.get("category") ?? "open") as TaskCategory;
     const projectId = url.searchParams.get("project_id");
+    const milestoneId = url.searchParams.get("milestone_id");
     const now = bounds.now;
     const nextDay = bounds.nextDay;
-    const scoped = all.filter((task) => !projectId || task.project_id === projectId);
+    const scoped = all.filter((task) => (!projectId || task.project_id === projectId) && (!milestoneId || task.milestone_id === milestoneId));
     // Keep the local category rules aligned with Today: the dated buckets are disjoint,
     // while All Open intentionally includes every unfinished task (including today's).
     const categoryTasks = scoped.filter((task) =>
@@ -109,10 +113,14 @@ async function filteredTasks(path: string, all: Task[]): Promise<unknown> {
 
   const query = url.searchParams.get("q")?.toLocaleLowerCase();
   const projectId = url.searchParams.get("project_id");
+  const milestoneId = url.searchParams.get("milestone_id");
+  const parentTaskId = url.searchParams.has("parent_task_id") ? url.searchParams.get("parent_task_id") : undefined;
   const status = url.searchParams.get("status") ?? "all";
   const view = url.searchParams.get("view") ?? "all";
   let tasks = all.filter((task) => {
     if (projectId && task.project_id !== projectId) return false;
+    if (milestoneId && task.milestone_id !== milestoneId) return false;
+    if (parentTaskId !== undefined && (task.parent_task_id ?? null) !== parentTaskId) return false;
     if (status === "open" && task.status === "done") return false;
     if (status !== "all" && status !== "open" && task.status !== status) return false;
     if (query && !`${task.title}\n${task.description}`.toLocaleLowerCase().includes(query)) return false;
@@ -258,8 +266,10 @@ async function localEntityRead<T>(path: string): Promise<T | undefined> {
         return undefined;
       }
       const tasks = await listEntities<Task>("task");
+      const milestones = (await listEntities<Milestone>("milestone")).filter((milestone) => milestone.project_id === project.id);
       return {
         project,
+        milestones,
         task_counts: {
           open: tasks.filter((task) => task.project_id === project.id && task.status !== "done").length,
           completed: tasks.filter((task) => task.project_id === project.id && task.status === "done").length,
@@ -267,6 +277,21 @@ async function localEntityRead<T>(path: string): Promise<T | undefined> {
       } as T;
     }
     return { projects: projects.sort((a, b) => Number(a.status === "archived") - Number(b.status === "archived") || b.updated_at.localeCompare(a.updated_at)) } as T;
+  }
+  if (collection === "milestones") {
+    const milestones = await listEntities<Milestone>("milestone");
+    const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+    if (id) {
+      const milestone = milestones.find((item) => item.id === decodeURIComponent(id));
+      if (!milestone && snapshotLoaded) throw new OfflineNotFoundError();
+      return (milestone ? { milestone } : undefined) as T | undefined;
+    }
+  }
+  if (collection === "projects" && parts[2] === "milestones" && id) {
+    const milestones = (await listEntities<Milestone>("milestone")).filter((milestone) => milestone.project_id === decodeURIComponent(id));
+    const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
+    if (!(await hasEntityState("milestone")) && !snapshotLoaded) return undefined;
+    return { milestones } as T;
   }
   if (url.pathname === "/today") return (await localToday(await listEntities<Task>("task"))) as T | undefined;
   return undefined;
@@ -282,10 +307,11 @@ export async function cacheApiResponse(path: string, value: unknown): Promise<vo
   if (!canCachePath(path)) return;
   await cacheResponse(path, value);
   if (path === "/sync/snapshot" && value && typeof value === "object") {
-    const snapshot = value as { tasks?: Task[]; notes?: Note[]; projects?: Project[] };
+    const snapshot = value as { tasks?: Task[]; notes?: Note[]; projects?: Project[]; milestones?: Milestone[] };
     if (snapshot.tasks) await storeEntities("task", snapshot.tasks, true);
     if (snapshot.notes) await storeEntities("note", snapshot.notes, true);
     if (snapshot.projects) await storeEntities("project", snapshot.projects, true);
+    if (snapshot.milestones) await storeEntities("milestone", snapshot.milestones, true);
     await setMeta("snapshot-loaded", true);
     return;
   }
@@ -300,6 +326,13 @@ export async function cacheApiResponse(path: string, value: unknown): Promise<vo
     const body = value as { note?: Note; notes?: Note[] };
     const records = body.note ? [body.note] : body.notes;
     if (records) await storeEntities("note", records);
+  } else if (collection === "projects" && url.pathname.includes("/milestones") && value && typeof value === "object") {
+    const body = value as { milestone?: Milestone; milestones?: Milestone[] };
+    const records = body.milestone ? [body.milestone] : body.milestones;
+    if (records) await storeEntities("milestone", records);
+  } else if (collection === "milestones" && value && typeof value === "object") {
+    const body = value as { milestone?: Milestone };
+    if (body.milestone) await storeEntities("milestone", [body.milestone]);
   } else if (collection === "projects" && value && typeof value === "object") {
     const body = value as { project?: Project; projects?: Project[] };
     const records = body.project ? [body.project] : body.projects;
@@ -314,22 +347,31 @@ export async function localMutation(
 ): Promise<{ handled: true; value: unknown; mutationIds: string[] } | { handled: false }> {
   const url = new URL(path, "https://local.invalid");
   const [, collection, rawId] = url.pathname.split("/");
-  const entity = ({ tasks: "task", notes: "note", projects: "project" } as const)[collection as "tasks" | "notes" | "projects"];
+  const isMilestoneCollection = collection === "milestones" || (collection === "projects" && url.pathname.endsWith("/milestones"));
+  const entity = isMilestoneCollection ? "milestone" : ({ tasks: "task", notes: "note", projects: "project" } as const)[collection as "tasks" | "notes" | "projects"];
   if (!entity || (method !== "POST" && method !== "PATCH" && method !== "DELETE")) return { handled: false };
   if (collection === "tasks" && url.pathname === "/tasks/categories") return { handled: false };
 
-  const id = rawId ? decodeURIComponent(rawId) : crypto.randomUUID();
+  const milestoneProjectId = collection === "projects" && isMilestoneCollection ? decodeURIComponent(rawId ?? "") : undefined;
+  const id = isMilestoneCollection && collection === "projects" ? crypto.randomUUID() : rawId ? decodeURIComponent(rawId) : crypto.randomUUID();
   const updatedAt = new Date().toISOString();
   if (method === "DELETE") {
     const previous = await getEntity(entity, id);
     if (!previous && isOnline()) return { handled: false };
     const mutationIds: string[] = [];
     if (entity === "project") {
+      const milestones = await listEntities<Milestone>("milestone");
+      for (const milestone of milestones) {
+        if (milestone.project_id === id) {
+          const mutation = await queueEntityMutation("milestone", milestone.id, "delete");
+          mutationIds.push(mutation.mutation_id);
+        }
+      }
       const tasks = await listEntities<Task>("task");
       const notes = await listEntities<Note>("note");
       for (const task of tasks) {
         if (task.project_id === id) {
-          const mutation = await queueEntityMutation("task", task.id, "upsert", { ...task, project_id: null, updated_at: updatedAt });
+          const mutation = await queueEntityMutation("task", task.id, "upsert", { ...task, project_id: null, milestone_id: null, updated_at: updatedAt });
           mutationIds.push(mutation.mutation_id);
         }
       }
@@ -357,10 +399,14 @@ export async function localMutation(
         ? method === "POST"
           ? noteCreateSchema.parse(input)
           : noteUpdateSchema.parse(input)
-        : method === "POST"
-          ? projectCreateSchema.parse(input)
-          : projectUpdateSchema.parse(input);
-  const value = buildEntity(entity, id, updatedAt, parsed, previous);
+        : entity === "milestone"
+          ? method === "POST"
+            ? milestoneCreateSchema.parse(input)
+            : milestoneUpdateSchema.parse(input)
+          : method === "POST"
+            ? projectCreateSchema.parse(input)
+            : projectUpdateSchema.parse(input);
+  const value = buildEntity(entity, id, updatedAt, entity === "milestone" ? { ...(parsed as object), project_id: milestoneProjectId ?? (previous as Milestone | undefined)?.project_id } : parsed, previous);
   const mutation = await queueEntityMutation(entity, id, "upsert", value);
   return { handled: true, value: { [entity]: value }, mutationIds: [mutation.mutation_id] };
 }
@@ -380,7 +426,24 @@ function buildEntity(entity: Entity, id: string, updatedAt: string, input: unkno
       priority: fields.priority ?? old?.priority ?? "medium",
       due_at: fields.due_at === undefined ? old?.due_at ?? null : fields.due_at,
       project_id: fields.project_id === undefined ? old?.project_id ?? null : fields.project_id,
+      milestone_id: fields.milestone_id === undefined ? old?.milestone_id ?? null : fields.milestone_id,
+      parent_task_id: fields.parent_task_id === undefined ? old?.parent_task_id ?? null : fields.parent_task_id,
+      estimated_minutes: fields.estimated_minutes === undefined ? old?.estimated_minutes ?? null : fields.estimated_minutes,
       completed_at: status === "done" ? ((old?.status === "done" ? old.completed_at : updatedAt) as string | null) : null,
+    };
+  }
+  if (entity === "milestone") {
+    const fields = input as Partial<Milestone>;
+    const old = previous as Milestone | undefined;
+    return {
+      id,
+      created_at: old?.created_at ?? updatedAt,
+      updated_at: updatedAt,
+      project_id: fields.project_id ?? old?.project_id ?? "",
+      name: fields.name ?? old?.name ?? "",
+      description: fields.description ?? old?.description ?? "",
+      status: fields.status ?? old?.status ?? "planned",
+      due_at: fields.due_at === undefined ? old?.due_at ?? null : fields.due_at,
     };
   }
   if (entity === "note") {
