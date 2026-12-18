@@ -24,7 +24,7 @@ const SYSTEM_PROMPT = [
 const MAX_EVENT_INPUT_CHARS = 1800;
 const MAX_OUTPUT_TOKENS = 220;
 
-export type EventAiProviderGetter = () => AIProvider | null;
+export type EventAiProviderGetter = () => AIProvider | null | Promise<AIProvider | null>;
 
 /**
  * Optional, off-by-default AI classification layer for incoming events.
@@ -67,7 +67,7 @@ export class EventClassifier {
   }
 
   async classify(event: TalorysEvent): Promise<EventAiClassification | null> {
-    const provider = this.getProvider();
+    const provider = await this.getProvider();
     if (!provider) return null;
     if (!this.reserveBudget()) return null;
 
