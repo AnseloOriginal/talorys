@@ -272,13 +272,29 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
         projectId, milestoneId, parentId, estimatedMinutes, t.created_at, iso(t.updated_at), strOrNull(t.completed_at),
       );
     }
-    // Restore parent links after every task exists; ignore links across project/milestone boundaries.
-    for (const t of d.tasks) {
-      if (typeof t.parent_task_id !== "string") continue;
-      const child = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, t.id);
-      const parent = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, t.parent_task_id);
-      if (child && parent && child.project_id === parent.project_id && child.milestone_id === parent.milestone_id && child.project_id !== undefined) {
-        db.run(`UPDATE tal_tasks SET parent_task_id = ? WHERE id = ?`, t.parent_task_id, t.id);
+    // Restore parent links after every task exists. Validate same-scope links and reject cycles
+    // because backup input is untrusted and bypasses the normal task repository validators.
+    const proposedParents = new Map<string, string>();
+    for (const task of d.tasks) {
+      if (typeof task.parent_task_id === "string" && task.parent_task_id !== task.id) proposedParents.set(task.id, task.parent_task_id);
+    }
+    for (const [childId, parentId] of proposedParents) {
+      let cursor: string | undefined = parentId;
+      const visited = new Set<string>([childId]);
+      let cyclic = false;
+      while (cursor) {
+        if (visited.has(cursor)) { cyclic = true; break; }
+        visited.add(cursor);
+        cursor = proposedParents.get(cursor);
+      }
+      if (cyclic) {
+        proposedParents.delete(childId);
+        continue;
+      }
+      const child = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, childId);
+      const parent = db.one<{ project_id: string | null; milestone_id: string | null }>(`SELECT project_id: string | null; milestone_id: string | null }>(`SELECT project_id, milestone_id FROM tal_tasks WHERE id = ?`, parentId);
+      if (child && parent && child.project_id === parent.project_id && child.milestone_id === parent.milestone_id) {
+        db.run(`UPDATE tal_tasks SET parent_task_id = ? WHERE id = ?`, parentId, childId);
       }
     }
     for (const n of d.notes) {
