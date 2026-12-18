@@ -318,16 +318,27 @@ async function streamDesktopChat(
     }
   };
 
+  const requestId = crypto.randomUUID();
+  const cancelNativeRequest = () => {
+    void core.invoke<void>("desktop_api_cancel_stream", { requestId }).catch((error: unknown) => {
+      console.warn("Could not cancel the native Talorys chat request.", error);
+    });
+  };
+  signal.addEventListener("abort", cancelNativeRequest, { once: true });
+
   try {
     await core.invoke<void>("desktop_api_stream", {
       baseUrl: desktopApiBaseUrl(),
       path: "/api/chat",
       body: JSON.stringify(payload),
       token,
+      requestId,
       onChunk: channel,
     });
   } catch (error) {
-    throw new NetworkError(error instanceof Error ? error.message : String(error));
+    if (!signal.aborted) throw new NetworkError(error instanceof Error ? error.message : String(error));
+  } finally {
+    signal.removeEventListener("abort", cancelNativeRequest);
   }
 
   if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
