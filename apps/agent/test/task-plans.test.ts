@@ -84,6 +84,50 @@ describe("plan validation", () => {
     expect(proposedPlanInputSchema.safeParse({ title: "x", tasks: [task({ due: "2028-02-29" }), task({ title: "b" })] }).success).toBe(true);
   });
 
+  it("proposes and atomically creates a project with milestones, tasks, estimates and subtasks", async () => {
+    const projectName = uniq("UoPeople");
+    const milestoneTitle = uniq("Course assignment");
+    const draft = await proposeViaAgent({
+      title: "Organize course work",
+      new_project: projectName,
+      milestones: [{
+        title: milestoneTitle,
+        description: "Course-level deliverables",
+        due: "2030-05-12",
+        tasks: [{
+          title: uniq("Write the paper"),
+          priority: "high",
+          estimated_minutes: 120,
+          subtasks: [
+            { title: uniq("Gather sources"), estimated_minutes: 35 },
+            { title: uniq("Write the first draft"), estimated_minutes: 65 },
+          ],
+        }],
+      }],
+    });
+    expect(draft.plan.milestones).toHaveLength(1);
+    expect(draft.plan.tasks).toHaveLength(3);
+    expect(draft.plan.tasks[0]).toMatchObject({ milestone_client_id: draft.plan.milestones[0]!.client_id, estimated_minutes: 120 });
+    expect(draft.plan.tasks[1]).toMatchObject({ parent_client_id: draft.plan.tasks[0]!.client_id, milestone_client_id: draft.plan.milestones[0]!.client_id });
+    const c = await loggedIn();
+    const result = await confirm(c, draft);
+    expect(result.status).toBe(200);
+    const payload = (await result.json()) as { plan: TaskPlanDraft };
+    expect(payload.plan.status).toBe("confirmed");
+    expect(payload.plan.result?.task_ids).toHaveLength(3);
+    expect(payload.plan.result?.milestone_ids).toHaveLength(1);
+    await inAgent((agent) => {
+      const project = agent.services.projects.resolve(projectName);
+      expect(project).not.toBeNull();
+      const milestone = agent.services.milestones.get(payload.plan.result!.milestone_ids![0]!);
+      expect(milestone).toMatchObject({ project_id: project!.id, name: milestoneTitle });
+      const created = payload.plan.result!.task_ids.map((id) => agent.services.tasks.require(id));
+      expect(created[0]).toMatchObject({ project_id: project!.id, milestone_id: milestone!.id, estimated_minutes: 120, parent_task_id: null });
+      expect(created[1]).toMatchObject({ milestone_id: milestone!.id, parent_task_id: created[0]!.id });
+      expect(created[2]).toMatchObject({ milestone_id: milestone!.id, parent_task_id: created[0]!.id });
+    });
+  });
+
   it("links an existing project by name and refuses a project that doesn't exist", async () => {
     const name = uniq("Launch");
     await inAgent(async (a) => {
@@ -446,7 +490,7 @@ describe("persistence", () => {
       const s = a.services;
       await propose(s, { title: "Backup", tasks: [{ title: uniq("A") }, { title: uniq("B") }] });
       const backup = exportData(s);
-      expect(Object.keys(backup.data).sort()).toEqual(["automations", "conversations", "event_action_runs", "event_rules", "event_sources", "events", "mcp_servers", "memories", "messages", "notes", "projects", "settings", "tasks"]);
+      expect(Object.keys(backup.data).sort()).toEqual(["automations", "conversations", "event_action_runs", "event_rules", "event_sources", "events", "mcp_servers", "memories", "messages", "milestones", "notes", "projects", "settings", "tasks"]);
       expect(JSON.stringify(backup.data)).not.toContain("tal_task_plan_drafts");
     });
     const c = await loggedIn();
