@@ -511,6 +511,77 @@ export const aiRoutingUpdateSchema = z.object({
   activity_categorization: aiProviderRouteSchema.partial().optional(),
 });
 
+export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type Weekday = (typeof WEEKDAYS)[number];
+
+const localClock = z.string().regex(/^(?:[01]\\d|2[0-3]):[0-5]\\d$/, "Use HH:MM in 24-hour time.");
+const availabilityWindowSchema = z.object({
+  start: localClock,
+  end: localClock,
+}).refine((window) => window.end > window.start, { message: "End time must be after start time." });
+
+const dayScheduleSchema = z.object({
+  enabled: z.boolean(),
+  windows: z.array(availabilityWindowSchema).max(4),
+}).superRefine((day, ctx) => {
+  const sorted = [...day.windows].sort((a, b) => a.start.localeCompare(b.start));
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i]!.start < sorted[i - 1]!.end) {
+      ctx.addIssue({ code: "custom", message: "Working windows cannot overlap.", path: ["windows"] });
+      break;
+    }
+  }
+});
+
+export const workScheduleSchema = z.object({
+  days: z.object({
+    mon: dayScheduleSchema,
+    tue: dayScheduleSchema,
+    wed: dayScheduleSchema,
+    thu: dayScheduleSchema,
+    fri: dayScheduleSchema,
+    sat: dayScheduleSchema,
+    sun: dayScheduleSchema,
+  }),
+  breaks: z.array(z.object({
+    days: z.array(z.enum(WEEKDAYS)).min(1),
+    start: localClock,
+    end: localClock,
+  }).refine((range) => range.end > range.start, { message: "Break end must be after break start." })).max(12),
+  dailyCapacityMinutes: z.number().int().min(30).max(1440),
+  planningBufferMinutes: z.number().int().min(0).max(180),
+});
+export type WorkSchedule = z.infer<typeof workScheduleSchema>;
+
+export const DEFAULT_WORK_SCHEDULE: WorkSchedule = {
+  days: {
+    mon: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    tue: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    wed: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    thu: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    fri: { enabled: true, windows: [{ start: "09:00", end: "19:00" }, { start: "20:00", end: "22:00" }] },
+    sat: { enabled: false, windows: [] },
+    sun: { enabled: true, windows: [{ start: "10:00", end: "17:00" }] },
+  },
+  breaks: [{ days: [...WEEKDAYS], start: "19:00", end: "20:00" }],
+  dailyCapacityMinutes: 480,
+  planningBufferMinutes: 15,
+};
+
+export const availabilityOverrideSchema = z.object({
+  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  /** Replace the day's capacity entirely; zero means unavailable for work. */
+  available_minutes: z.number().int().min(0).max(1440).nullable().optional(),
+  /** Add/subtract capacity from the normal daily limit. */
+  extra_minutes: z.number().int().min(-1440).max(1440).optional().default(0),
+  blocked_windows: z.array(availabilityWindowSchema).max(8).optional().default([]),
+  added_windows: z.array(availabilityWindowSchema).max(8).optional().default([]),
+  note: z.string().trim().max(500).optional().default(""),
+});
+export type AvailabilityOverride = z.infer<typeof availabilityOverrideSchema>;
+
+export const availabilityOverrideUpdateSchema = availabilityOverrideSchema.omit({ date: true });
+
 export const settingsSchema = z.object({
   agentName: shortText(60),
   timezone: z.string().refine(isValidTimeZone, { message: "Unknown IANA timezone", params: { reason: "INVALID_TIMEZONE" } }),
@@ -535,10 +606,11 @@ export const settingsSchema = z.object({
    */
   webSearch: webSearchSettingsSchema.catch({ ...DEFAULT_WEB_SEARCH }),
   aiRouting: aiRoutingSchema.catch(DEFAULT_AI_ROUTING),
+  workSchedule: workScheduleSchema.catch(DEFAULT_WORK_SCHEDULE),
 });
 export type Settings = z.infer<typeof settingsSchema>;
 export const settingsUpdateSchema = settingsSchema
-  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true })
+  .omit({ limits: true, memoryHistory: true, webSearch: true, aiRouting: true, workSchedule: true })
   .partial()
   .extend({
     // Changes are still validated strictly; only reading stored settings is lenient.
@@ -547,6 +619,7 @@ export const settingsUpdateSchema = settingsSchema
     memoryHistory: memoryHistorySettingsSchema.partial().optional(),
     webSearch: webSearchSettingsSchema.partial().optional(),
     aiRouting: aiRoutingUpdateSchema.optional(),
+    workSchedule: workScheduleSchema.optional(),
   });
 
 export const loginSchema = z.object({ password: z.string().min(1).max(256) });
