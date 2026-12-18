@@ -28,6 +28,7 @@ import { EventClassifier, type EventAiProviderGetter } from "../events/classifie
 import { EventRetentionService } from "../events/retention";
 import { EventDispatcher, type EventScheduler } from "../events/dispatcher";
 import { EventIngestionService } from "../events/ingestion";
+import { AIProviderCredentials } from "../ai/credentials";
 
 /** All data services for the single owner, bound to one Durable Object's storage. */
 export interface Services {
@@ -62,6 +63,7 @@ export interface Services {
   eventRetention: EventRetentionService;
   eventDispatcher: EventDispatcher;
   eventIngestion: EventIngestionService;
+  aiCredentials: AIProviderCredentials;
 }
 
 export interface EventServiceHooks {
@@ -102,6 +104,7 @@ export function createServices(
   const projects = new ProjectRepository(db);
   const memoryHistory = new MemoryHistoryService(db, memories, settings, usage, activity, memoryHooks);
 
+  const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
   const eventSourcesRepo = new EventSourceRepository(db);
   const eventsRepo = new EventRepository(db);
   const eventRulesRepo = new EventRuleRepository(db);
@@ -188,5 +191,6 @@ export function createServices(
     eventRetention,
     eventDispatcher,
     eventIngestion,
+    aiCredentials,
   };
 }
