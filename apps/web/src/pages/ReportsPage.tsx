@@ -1,21 +1,24 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProductivityActivityEvent, ProductivityReport, Project, Task } from "@talorys/shared";
+import { getZonedParts, zonedTimeToUtc, type ProductivityActivityEvent, type ProductivityReport, type Project, type Task } from "@talorys/shared";
 import { Activity, RefreshCw, Unplug } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNotice, Input, PageHeader, Select, Spinner } from "../components/ui";
 import { api } from "../lib/api";
-import { keys } from "../hooks/queries";
+import { keys, useTimezone } from "../hooks/queries";
 
 interface ActivityResponse {
   events: ProductivityActivityEvent[];
   pending: number;
 }
 
-function dayString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+function dayString(date: Date, timezone: string): string {
+  const parts = getZonedParts(date, timezone);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}-${String(parts.day).padStart(2, "0")}`;
+}
+
+function localDayStart(value: string, timezone: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return zonedTimeToUtc(year!, month!, day!, 0, 0, timezone).toISOString();
 }
 
 function duration(seconds: number): string {
@@ -31,16 +34,17 @@ function percent(value: number, total: number): number {
 
 export default function ReportsPage() {
   const queryClient = useQueryClient();
+  const timezone = useTimezone();
   const [from, setFrom] = useState(() => {
     const date = new Date();
     date.setDate(date.getDate() - 6);
-    return dayString(date);
+    return dayString(date, timezone);
   });
-  const [to, setTo] = useState(() => dayString(new Date()));
-  const fromIso = `${from}T00:00:00.000Z`;
-  const toDate = new Date(`${to}T00:00:00.000Z`);
+  const [to, setTo] = useState(() => dayString(new Date(), timezone));
+  const fromIso = localDayStart(from, timezone);
+  const toDate = new Date(`${to}T12:00:00Z`);
   toDate.setUTCDate(toDate.getUTCDate() + 1);
-  const toIso = toDate.toISOString();
+  const toIso = localDayStart(toDate.toISOString().slice(0, 10), timezone);
 
   const report = useQuery({
     queryKey: ["productivity-report", fromIso, toIso],
@@ -114,7 +118,7 @@ export default function ReportsPage() {
         <div className="flex justify-center py-16"><Spinner /></div>
       ) : (
         <>
-          <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             <Metric label="Active computer time" value={duration(reportData.total_active_seconds)} />
             <Metric label="Matched to projects" value={duration(reportData.matched_seconds)} />
             <Metric label="Unallocated activity" value={duration(reportData.unallocated_seconds)} />
