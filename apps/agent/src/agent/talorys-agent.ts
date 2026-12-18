@@ -16,7 +16,7 @@ import { localDayBounds, formatLocal, parseLocalDateTime } from "../services/tim
 import { semanticExtensions } from "../semantic";
 import { AppError } from "../api/errors";
 import { semanticNeighbors } from "../semantic/neighbors";
-import { CLEF_MODEL, type ClefRun } from "../memory/conflict";
+import type { ClefRun } from "../memory/conflict";
 import type { EventScheduler } from "../events/dispatcher";
 import type { SyncMutation, SyncMutationResult, SyncSnapshot } from "@talorys/shared";
 import { Database } from "../db/database";
