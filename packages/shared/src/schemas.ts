@@ -32,6 +32,12 @@ export interface Task {
   priority: TaskPriority;
   due_at: string | null;
   project_id: string | null;
+  /** Optional milestone inside the project. */
+  milestone_id?: string | null;
+  /** Optional parent task. Parent tasks may have subtasks. */
+  parent_task_id?: string | null;
+  /** Estimate in minutes; kept separate from planned time and deadline. */
+  estimated_minutes?: number | null;
   created_at: string;
   updated_at: string;
   completed_at: string | null;
@@ -111,6 +117,25 @@ export interface Project {
 export interface ProjectDetail {
   project: Project;
   task_counts: { open: number; completed: number };
+}
+
+export const MILESTONE_STATUSES = ["planned", "in_progress", "completed"] as const;
+export type MilestoneStatus = (typeof MILESTONE_STATUSES)[number];
+
+export interface Milestone {
+  id: string;
+  project_id: string;
+  name: string;
+  description: string;
+  status: MilestoneStatus;
+  due_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneSummary extends Milestone {
+  task_counts: { total: number; completed: number };
+  progress: number;
 }
 
 export interface Conversation {
@@ -245,6 +270,9 @@ export const taskCreateSchema = z.object({
   priority: z.enum(TASK_PRIORITIES).optional().default("medium"),
   due_at: isoDate.nullable().optional(),
   project_id: id.nullable().optional(),
+  milestone_id: id.nullable().optional(),
+  parent_task_id: id.nullable().optional(),
+  estimated_minutes: z.number().int().min(1).max(10080).nullable().optional(),
 });
 export const taskUpdateSchema = z
   .object({
@@ -254,6 +282,9 @@ export const taskUpdateSchema = z
     priority: z.enum(TASK_PRIORITIES),
     due_at: isoDate.nullable(),
     project_id: id.nullable(),
+    milestone_id: id.nullable(),
+    parent_task_id: id.nullable(),
+    estimated_minutes: z.number().int().min(1).max(10080).nullable(),
   })
   .partial();
 export const taskListQuerySchema = z.object({
@@ -420,6 +451,7 @@ export const backupSchema = z.object({
     tasks: z.array(backupEntity({ id, title: z.string(), status: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     notes: z.array(backupEntity({ id, title: z.string(), content: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     projects: z.array(backupEntity({ id, name: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
+    milestones: z.array(backupEntity({ id, project_id: id, name: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     automations: z.array(backupEntity({ id, name: z.string(), kind: z.string(), schedule: z.unknown() })).default([]),
     /** Connection details only: no credentials, sessions or tool choices. Imported servers arrive disabled. */
     mcp_servers: z.array(backupEntity({ id, name: z.string(), url: z.string(), auth_type: z.string() })).default([]),
