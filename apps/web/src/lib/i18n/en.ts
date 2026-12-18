@@ -37,6 +37,7 @@ export const en = {
   "nav.automations": "Automations",
   "nav.automationsShort": "Schedules",
   "nav.events": "Events",
+  "nav.reports": "Reports",
   "nav.settings": "Settings",
   "nav.lock": "Lock",
 
