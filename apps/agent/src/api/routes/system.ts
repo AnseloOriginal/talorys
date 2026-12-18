@@ -62,6 +62,9 @@ systemRoutes.patch("/settings", async (c) => {
   if (JSON.stringify(settings.weeklyReport) !== JSON.stringify(before.weeklyReport) || settings.timezone !== before.timezone) {
     await c.env.agent.refreshWeeklyReportSchedule();
   }
+  if (JSON.stringify(settings.activityWatch) !== JSON.stringify(before.activityWatch)) {
+    await c.env.agent.ensureHourlyActivityCategorization();
+  }
   if (settings.demoMode !== before.demoMode) {
     s.activity.record("settings.demo_mode", settings.demoMode ? "Demo mode enabled (mock AI)" : "Demo mode disabled");
   }
