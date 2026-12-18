@@ -13,9 +13,9 @@ const taskPayload = z.object({
   priority: z.enum(TASK_PRIORITIES),
   due_at: isoDate.nullable(),
   project_id: id.nullable(),
-  milestone_id: id.nullable(),
-  parent_task_id: id.nullable(),
-  estimated_minutes: z.number().int().min(1).max(10080).nullable(),
+  milestone_id: id.nullable().default(null),
+  parent_task_id: id.nullable().default(null),
+  estimated_minutes: z.number().int().min(1).max(10080).nullable().default(null),
   completed_at: isoDate.nullable(),
 });
 
