@@ -33,6 +33,7 @@ export const en = {
   "nav.chat": "Chat",
   "nav.memory": "Memory",
   "nav.tasks": "Tasks",
+  "nav.projects": "Projects",
   "nav.notes": "Notes",
   "nav.automations": "Automations",
   "nav.automationsShort": "Schedules",
