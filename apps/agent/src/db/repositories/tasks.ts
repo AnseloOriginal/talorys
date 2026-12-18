@@ -18,6 +18,8 @@ export interface TaskQuery {
   status?: TaskStatus | "open" | "all";
   view?: "today" | "upcoming" | "overdue" | "completed" | "all";
   project_id?: string;
+  milestone_id?: string;
+  parent_task_id?: string | null;
   q?: string;
   limit?: number;
   /** Boundaries of "today" in the owner's timezone, as UTC ISO strings. */
@@ -82,6 +84,14 @@ export class TaskRepository {
     if (query.project_id) {
       where.push(`project_id = ?`);
       params.push(query.project_id);
+    }
+    if (query.milestone_id) {
+      where.push(`milestone_id = ?`);
+      params.push(query.milestone_id);
+    }
+    if (query.parent_task_id !== undefined) {
+      where.push(query.parent_task_id === null ? `parent_task_id IS NULL` : `parent_task_id = ?`);
+      if (query.parent_task_id !== null) params.push(query.parent_task_id);
     }
     if (query.q) {
       where.push(`(title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')`);
