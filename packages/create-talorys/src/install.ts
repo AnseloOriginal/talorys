@@ -173,7 +173,7 @@ export async function install(opts: InstallOptions, deps: Deps): Promise<Manifes
   ui.success(`Using Cloudflare account ${account.name}`);
 
   const names: ResourceNames = manifest
-    ? { installationId: manifest.installation_id, workerName: manifest.worker_name, pagesProjectName: manifest.pages_project_name }
+    ? { installationId: manifest.installation_id, workerName: manifest.worker_name }
     : await ui.step("Reserving resource names", () => allocateNames(wrangler), (n) => `Resource names reserved (${n.installationId})`);
 
   // Which secrets still need to be created? Never overwrite an existing owner password.
