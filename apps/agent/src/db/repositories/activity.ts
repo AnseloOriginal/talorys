@@ -65,7 +65,7 @@ export class ActivityRepository {
           timestamp,
           timestamp,
         );
-        if (result.meta.changes > 0) inserted++;
+        if (result.changes > 0) inserted++;
         else duplicates++;
       }
     });
