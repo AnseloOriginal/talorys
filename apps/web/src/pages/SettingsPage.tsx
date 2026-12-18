@@ -533,7 +533,7 @@ function PrivacyTab() {
         </Row>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-xs text-fg-muted">
           <span>{activityStatus.data ? activityStatus.data.total + " stored event(s) · " + activityStatus.data.pending + " awaiting classification" + (activityStatus.data.latest_event_at ? " · Latest " + new Date(activityStatus.data.latest_event_at).toLocaleString() : "") : "Activity history status unavailable"}</span>
-          <Button size="sm" variant="outline" className="text-danger" onClick={() => setConfirm("activity")}>Delete activity history</Button>
+          <Button size="sm" variant="outline" className="text-danger" onClick={() => setConfirm("activity")}>Delete Talorys activity history</Button>
         </div>
       </Section>
       <Section title={t("settings.sectionYourData")}>
@@ -567,8 +567,8 @@ function PrivacyTab() {
       <ConfirmDialog
         open={!!confirm}
         title={confirm === "history" ? t("settings.deleteAllConversationsTitle") : confirm === "memories" ? t("settings.clearAllMemoriesTitle") : "Delete all computer activity?"}
-        message={confirm === "activity" ? "This permanently deletes all collected ActivityWatch events and their classifications. This cannot be undone." : t("settings.irreversibleBackupHint")}
-        confirmLabel={confirm === "history" ? t("settings.deleteAll") : confirm === "memories" ? t("settings.clearAll") : "Delete activity"}
+        message={confirm === "activity" ? "This permanently deletes ActivityWatch events and classifications stored by Talorys. It does not delete ActivityWatch’s own local database. This cannot be undone." : t("settings.irreversibleBackupHint")}
+        confirmLabel={confirm === "history" ? t("settings.deleteAll") : confirm === "memories" ? t("settings.clearAll") : "Delete Talorys activity"}
         onCancel={() => setConfirm(null)}
         onConfirm={() => confirm === "activity" ? clearActivity.mutate(undefined) : confirm && clear.mutate(confirm)}
         loading={clear.isPending || clearActivity.isPending}
