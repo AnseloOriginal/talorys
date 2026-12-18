@@ -40,6 +40,8 @@ export const en = {
   "nav.settings": "Settings",
   "nav.lock": "Lock",
 
+  "chat.offlineNotice": "You're offline. You can read cached conversations, but sending messages requires an internet connection.",
+
   "chatAlerts.heading": "Chat alerts",
   "chatAlerts.label": "This device",
   "chatAlerts.switch": "Chat alerts on this device",
