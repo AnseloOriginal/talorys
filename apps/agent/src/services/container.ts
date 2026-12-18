@@ -175,7 +175,7 @@ export function createServices(
     memoryHistory,
     push,
     remote: new RemoteTokenService(db, settings, env.SESSION_SECRET),
-    taskPlans: new TaskPlanService(db, tasks, projects, activity),
+    taskPlans: new TaskPlanService(db, tasks, projects, milestones, activity),
     mcp: new McpService(db, env, activity),
     webSearch: new WebSearchService(env, settings, activity),
     eventSourcesRepo,
