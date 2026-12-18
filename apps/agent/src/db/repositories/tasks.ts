@@ -108,15 +108,15 @@ export class TaskRepository {
     );
   }
 
-  listCategory(category: TaskCategory, bounds: TaskCategoryBounds, limit: number, projectId?: string, offset = 0): Task[] {
+  listCategory(category: TaskCategory, bounds: TaskCategoryBounds, limit: number, projectId?: string, offset = 0, milestoneId?: string): Task[] {
     const order = category === "completed"
       ? `completed_at DESC, tal_tasks.rowid DESC`
       : `due_at IS NULL, ${DUE}, created_at, ${PRIORITY_ORDER}, tal_tasks.rowid`;
     return this.db.all<Task>(
       `SELECT tal_tasks.* FROM tal_tasks ${REQUEST_BOUNDS}
-       WHERE ${CATEGORY_PREDICATES[category]} ${projectId ? "AND project_id = ?" : ""}
+       WHERE ${CATEGORY_PREDICATES[category]} ${projectId ? "AND project_id = ?" : ""} ${milestoneId ? "AND milestone_id = ?" : ""}
        ORDER BY ${order} LIMIT ? OFFSET ?`,
-      bounds.now, bounds.nextDay, ...(projectId ? [projectId] : []), limit, offset,
+      bounds.now, bounds.nextDay, ...(projectId ? [projectId] : []), ...(milestoneId ? [milestoneId] : []), limit, offset,
     );
   }
 
@@ -131,14 +131,14 @@ export class TaskRepository {
     );
   }
 
-  counts(bounds: TaskCategoryBounds, projectId?: string): TaskCategoryPage["counts"] {
+  counts(bounds: TaskCategoryBounds, projectId?: string, milestoneId?: string): TaskCategoryPage["counts"] {
     // An aggregate without GROUP BY always returns one row, including for an empty project.
     const columns = Object.entries(CATEGORY_PREDICATES).map(([category, predicate]) =>
       `coalesce(sum(CASE WHEN ${predicate} THEN 1 ELSE 0 END), 0) AS ${category}`,
     );
     return this.db.one<TaskCategoryPage["counts"]>(
-      `SELECT ${columns.join(", ")} FROM tal_tasks ${REQUEST_BOUNDS} ${projectId ? "WHERE project_id = ?" : ""}`,
-      bounds.now, bounds.nextDay, ...(projectId ? [projectId] : []),
+      `SELECT ${columns.join(", ")} FROM tal_tasks ${REQUEST_BOUNDS} ${projectId || milestoneId ? `WHERE ${projectId ? "project_id = ?" : "1=1"} ${milestoneId ? "AND milestone_id = ?" : ""}` : ""}`,
+      bounds.now, bounds.nextDay, ...(projectId ? [projectId] : []), ...(milestoneId ? [milestoneId] : []),
     )!;
   }
 
