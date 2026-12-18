@@ -264,6 +264,7 @@ async function streamDesktopChat(
   if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
 
   const token = await getMeta<string>("desktop-session-token");
+  if (signal.aborted) throw new DOMException("The chat request was aborted.", "AbortError");
   const decoder = new TextDecoder();
   let status: number | undefined;
   let buffer = "";
