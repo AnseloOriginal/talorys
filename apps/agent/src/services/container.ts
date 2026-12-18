@@ -29,6 +29,9 @@ import { EventRetentionService } from "../events/retention";
 import { EventDispatcher, type EventScheduler } from "../events/dispatcher";
 import { EventIngestionService } from "../events/ingestion";
 import { AIProviderCredentials } from "../ai/credentials";
+import { ActivityRepository } from "../db/repositories/activity";
+import { ActivityIntelligenceService } from "./activity-intelligence";
+import type { AIProvider } from "../ai/provider";
 
 /** All data services for the single owner, bound to one Durable Object's storage. */
 export interface Services {
@@ -64,11 +67,14 @@ export interface Services {
   eventDispatcher: EventDispatcher;
   eventIngestion: EventIngestionService;
   aiCredentials: AIProviderCredentials;
+  activityRecords: ActivityRepository;
+  activityIntelligence: ActivityIntelligenceService;
 }
 
 export interface EventServiceHooks {
   scheduler?: EventScheduler;
   aiProvider?: EventAiProviderGetter;
+  activityProvider?: () => Promise<AIProvider | null>;
   onNotificationsChanged?: () => void;
 }
 
@@ -103,8 +109,13 @@ export function createServices(
   const notes = new NoteRepository(db);
   const projects = new ProjectRepository(db);
   const memoryHistory = new MemoryHistoryService(db, memories, settings, usage, activity, memoryHooks);
+  const activityIntelligence = new ActivityIntelligenceService(
+    activityRecords, tasks, projects, milestones, settings, usage, activity,
+    eventHooks.activityProvider ?? (async () => null),
+  );
 
   const aiCredentials = new AIProviderCredentials(db, env.AI_PROVIDER_CREDENTIAL_KEY);
+  const activityRecords = new ActivityRepository(db);
   const eventSourcesRepo = new EventSourceRepository(db);
   const eventsRepo = new EventRepository(db);
   const eventRulesRepo = new EventRuleRepository(db);
@@ -192,5 +203,7 @@ export function createServices(
     eventDispatcher,
     eventIngestion,
     aiCredentials,
+    activityRecords,
+    activityIntelligence,
   };
 }
