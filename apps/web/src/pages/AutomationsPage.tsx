@@ -197,6 +197,7 @@ export default function AutomationsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-medium">{automation.name}</p>
                           <Badge tone="success">System managed</Badge>
+                          <Badge tone={automation.enabled ? "success" : "secondary"}>{automation.enabled ? "On" : "Off"}</Badge>
                           <Badge>{automation.cadence}</Badge>
                         </div>
                         <p className="mt-1 text-xs leading-5 text-fg-muted">{automation.description}</p>
