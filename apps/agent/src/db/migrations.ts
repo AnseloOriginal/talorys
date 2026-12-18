@@ -593,6 +593,17 @@ export const MIGRATIONS: Migration[] = [
       `DROP TABLE tal_sync_tombstones_legacy`,
     ],
   },
+  {
+    version: 16,
+    name: "encrypted external AI provider credentials",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_ai_provider_credentials (
+        provider TEXT PRIMARY KEY CHECK (provider IN ('groq','gemini')),
+        ciphertext TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
