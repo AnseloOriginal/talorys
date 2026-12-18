@@ -345,6 +345,8 @@ export interface DailyPlan {
   provider: string | null;
   model: string | null;
   generated_at: string;
+  /** Owner feedback for recommendations on this local date. */
+  feedback?: Record<string, "accepted" | "deferred">;
 }
 
 export const dailyPlanDateSchema = z.object({
