@@ -440,6 +440,10 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     const current = this.services.settings.getJson<{ id: string }>(key);
     if (current?.id && current.id !== schedule.id) return;
     this.services.settings.delete(key);
+    if (payload.reason !== "manual" && !this.services.settings.get().activityWatch.enabled) {
+      if (payload.reason === "hourly") await this.ensureHourlyActivityCategorization();
+      return;
+    }
     try {
       const result = await this.services.activityIntelligence.categorize(payload.reason);
       if (result.processed > 0) {
