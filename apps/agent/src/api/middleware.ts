@@ -59,7 +59,7 @@ export function readSessionToken(c: Context<AppEnv>): string | null {
   // Native desktop requests carry an ordinary session token in Authorization.
   // Do not fall back to cookies when the desktop marker is present.
   if (c.req.header("x-talorys-client") === "desktop") {
-    const match = /^Bearer (\\S+)$/.exec(c.req.header("authorization") ?? "");
+    const match = /^Bearer (\S+)$/.exec(c.req.header("authorization") ?? "");
     return match?.[1] ?? null;
   }
   const header = c.req.header("cookie");
