@@ -399,7 +399,7 @@ export const languagePreferenceSchema = z.enum(["system", ...LANGUAGES]);
 
 export const AI_PROVIDER_IDS = ["workers-ai", "groq", "gemini"] as const;
 export type AIProviderId = (typeof AI_PROVIDER_IDS)[number];
-export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification"] as const;
+export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification", "activity_categorization"] as const;
 export type AICapability = (typeof AI_CAPABILITIES)[number];
 
 export const aiProviderRouteSchema = z.object({
@@ -421,6 +421,7 @@ export const DEFAULT_AI_ROUTING: Record<AICapability, AIProviderRoute> = {
   automations: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
   memory_checks: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
   event_classification: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
+  activity_categorization: { provider: "workers-ai", model: DEFAULT_MODEL, retries: 2, retryDelayMs: 750, fallback: [] },
 };
 
 export const aiRoutingSchema = z.object({
@@ -430,6 +431,7 @@ export const aiRoutingSchema = z.object({
   automations: aiProviderRouteSchema,
   memory_checks: aiProviderRouteSchema,
   event_classification: aiProviderRouteSchema,
+  activity_categorization: aiProviderRouteSchema,
 });
 export const aiRoutingUpdateSchema = z.object({
   chat: aiProviderRouteSchema.partial().optional(),
@@ -438,6 +440,7 @@ export const aiRoutingUpdateSchema = z.object({
   automations: aiProviderRouteSchema.partial().optional(),
   memory_checks: aiProviderRouteSchema.partial().optional(),
   event_classification: aiProviderRouteSchema.partial().optional(),
+  activity_categorization: aiProviderRouteSchema.partial().optional(),
 });
 
 export const settingsSchema = z.object({
