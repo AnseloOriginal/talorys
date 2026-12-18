@@ -16,7 +16,9 @@ Status: merged into `main`. The Windows Tauri bundle, lint, typecheck, build, un
 ## Request flow
 
 Browser:
-`React -> relative /api -> Pages Function -> private Worker -> Durable Object`
+`React -> same-origin /api -> Talorys Worker -> Durable Object`
+
+The standard production deployment serves the frontend and API from one Worker. The Pages Function proxy is retained for local development and legacy deployments; it is not required by the current production architecture.
 
 Desktop:
 `React -> Tauri invoke -> Rust reqwest client -> HTTPS Talorys Worker -> Durable Object`
