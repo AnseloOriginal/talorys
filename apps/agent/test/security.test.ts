@@ -77,6 +77,41 @@ describe("authentication boundary", () => {
     expect((await client({ cookie: stolen }).call("/api/tasks")).status).toBe(401);
   });
 
+  it("authenticates desktop bearer sessions and revokes them on logout", async () => {
+    const login = await client().call("/api/auth/desktop-login", {
+      method: "POST",
+      body: { password: password() },
+      headers: { "x-talorys-client": "desktop" },
+    });
+    expect(login.status).toBe(200);
+    const result = (await login.json()) as { authenticated: boolean; token: string; expires_at: string };
+    expect(result).toMatchObject({ authenticated: true });
+    expect(result.token).toEqual(expect.any(String));
+    expect(Date.parse(result.expires_at)).toBeGreaterThan(Date.now());
+
+    const desktop = bearer(result.token);
+    const call = (path: string, init: Parameters<typeof desktop.call>[1] = {}) =>
+      desktop.call(path, {
+        ...init,
+        headers: {
+          ...init.headers,
+          "x-talorys-client": "desktop",
+          ...(init.method && init.method !== "GET" ? { "x-talorys-request": "1" } : {}),
+        },
+      });
+
+    expect(await (await call("/api/auth/session")).json()).toMatchObject({ authenticated: true });
+    // The desktop marker does not turn a bearer session into a CSRF bypass.
+    expect((await call("/api/tasks", { method: "POST", body: { title: "Missing CSRF" } })).status).toBe(403);
+    const created = await call("/api/tasks", { method: "POST", body: { title: "Desktop task" } });
+    expect(created.status).toBe(201);
+    expect((await call("/api/sync/snapshot")).status).toBe(200);
+
+    expect((await call("/api/auth/logout", { method: "POST", body: {} })).status).toBe(200);
+    expect((await call("/api/tasks")).status).toBe(401);
+    expect(await (await call("/api/auth/session")).json()).toMatchObject({ authenticated: false });
+  });
+
   it("expired and idle sessions are rejected", async () => {
     const c = await loggedIn();
     await inAgent((a) => a.services.db.run(`UPDATE tal_sessions SET expires_at = '2000-01-01T00:00:00.000Z'`));
