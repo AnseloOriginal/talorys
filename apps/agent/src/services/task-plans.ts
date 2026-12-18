@@ -204,10 +204,7 @@ export class TaskPlanService {
 
       let projectId: string | null = null;
       let projectCreated = false;
-      if (plan.milestones.length > 0 && plan.project.mode === "none") {
-      throw new ValidationError("A plan with milestones needs a project.");
-    }
-    if (plan.project.mode === "existing") {
+      if (plan.project.mode === "existing") {
         projectId = plan.project.id;
       } else if (plan.project.mode === "new") {
         const project = this.projects.create({ name: plan.project.name, description: plan.description });
@@ -323,6 +320,9 @@ export class TaskPlanService {
     const parsed = taskPlanContentSchema.safeParse(raw);
     if (!parsed.success) throw ValidationError.fromZod(parsed.error);
     const plan = parsed.data;
+    if (plan.milestones.length > 0 && plan.project.mode === "none") {
+      throw new ValidationError("A plan with milestones needs a project.");
+    }
     if (proposed) {
       const allowedTasks = new Set(proposed.tasks.map((task) => task.client_id));
       const allowedMilestones = new Set(proposed.milestones.map((milestone) => milestone.client_id));
