@@ -92,5 +92,5 @@ function projectReadme(input: ScaffoldInput): string {
     "in a Durable Object inside your Cloudflare account, not in this folder.",
     "Use Settings → Privacy → Export in the app to download a backup.",
     "",
-  ].join("\\n");
+  ].join("\n");
 }
