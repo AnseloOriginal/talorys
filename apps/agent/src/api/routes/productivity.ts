@@ -4,6 +4,7 @@ import {
   productivityReportQuerySchema,
 } from "@talorys/shared";
 import { Hono } from "hono";
+import { z } from "zod";
 import type { AppEnv } from "../app";
 import { AppError } from "../errors";
 import { body, query } from "../middleware";
