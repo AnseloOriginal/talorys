@@ -307,6 +307,47 @@ export interface ProductivityReport {
   pending_events: number;
 }
 
+export interface DailyPlanItem {
+  task_id: string;
+  title: string;
+  project_id: string | null;
+  project_name: string | null;
+  milestone_id: string | null;
+  milestone_name: string | null;
+  priority: TaskPriority;
+  due_at: string | null;
+  estimated_minutes: number;
+  estimate_source: "task_estimate" | "observed_history" | "default";
+  rationale: string;
+  start_local: string;
+  end_local: string;
+}
+
+export interface DailyPlanOverflowItem {
+  task_id: string;
+  title: string;
+  estimated_minutes: number;
+  reason: string;
+}
+
+export interface DailyPlan {
+  date: string;
+  timezone: string;
+  available_minutes: number;
+  planned_minutes: number;
+  items: DailyPlanItem[];
+  overflow: DailyPlanOverflowItem[];
+  strategy: "ai" | "deterministic";
+  provider: string | null;
+  model: string | null;
+  generated_at: string;
+}
+
+export const dailyPlanDateSchema = z.object({
+  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+});
+
+
 export const productivityReportQuerySchema = z.object({
   from: isoDate,
   to: isoDate,
