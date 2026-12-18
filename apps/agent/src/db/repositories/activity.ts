@@ -72,10 +72,10 @@ export class ActivityRepository {
     return { inserted, duplicates };
   }
 
-  pending(limit = 80): ProductivityActivityEvent[] {
+  pending(limit = 80, includeUnallocated = false): ProductivityActivityEvent[] {
     return this.db.all<ProductivityActivityEvent>(
       `SELECT * FROM tal_activity_events
-       WHERE classification_status = 'pending'
+       WHERE classification_status = 'pending'${includeUnallocated ? " OR classification_status = 'unallocated'" : ""}
        ORDER BY occurred_at DESC, id DESC LIMIT ?`,
       Math.min(250, Math.max(1, limit)),
     );
@@ -98,7 +98,7 @@ export class ActivityRepository {
 
   applyClassification(item: ActivityClassification): boolean {
     const current = this.db.one<{ bucket_id: string }>(
-      `SELECT bucket_id FROM tal_activity_events WHERE id = ? AND classification_status = 'pending'`,
+      `SELECT bucket_id FROM tal_activity_events WHERE id = ? AND classification_status IN ('pending','unallocated')`,
       item.id,
     );
     if (!current) return false;
@@ -138,7 +138,7 @@ export class ActivityRepository {
     this.db.run(
       `UPDATE tal_activity_events SET classification_status = ?, project_id = ?, milestone_id = ?, task_id = ?,
          confidence = ?, rationale = ?, provider = ?, model = ?, categorized_at = ?, updated_at = ?
-       WHERE id = ? AND classification_status = 'pending'`,
+       WHERE id = ? AND classification_status IN ('pending','unallocated')`,
       status, projectId, milestoneId, taskId,
       Math.max(0, Math.min(1, item.confidence)),
       item.rationale.slice(0, 1000),
