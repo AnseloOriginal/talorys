@@ -90,13 +90,18 @@ describe("ActivityWatch ingestion and classification", () => {
       duration: 10,
       data: { app: "Editor", title: "Consent test" },
     };
-    const denied = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
-    expect(denied.status).toBe(403);
-    await owner.call("/api/settings", { method: "PATCH", body: { activityWatch: { enabled: true } } });
-    const accepted = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
-    expect(accepted.status).toBe(202);
-    const status = await owner.json("/api/productivity/activity/status");
-    expect(status).toMatchObject({ enabled: true, total: 1, retention_days: 30 });
+    try {
+      const denied = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
+      expect(denied.status).toBe(403);
+      await owner.call("/api/settings", { method: "PATCH", body: { activityWatch: { enabled: true } } });
+      const accepted = await owner.call("/api/productivity/activity/ingest", { method: "POST", body: { events: [event] } });
+      expect(accepted.status).toBe(202);
+      const status = await owner.json("/api/productivity/activity/status");
+      expect(status).toMatchObject({ enabled: true, total: 1, retention_days: 30 });
+    } finally {
+      // This test opts in and uploads a record; leave the isolated test agent clean.
+      await owner.call("/api/productivity/activity", { method: "DELETE", body: { confirm: "DELETE" } });
+    }
   });
 
   it("prunes expired activity and supports owner-requested deletion", async () => {
