@@ -5,7 +5,7 @@ import type { AppEnv } from "./app";
 import { AppError, ValidationError } from "./errors";
 
 /** Routes reachable without a session. Nothing here can claim ownership or read owner data. */
-const PUBLIC_ROUTES = new Set(["GET /api/health", "POST /api/auth/login", "GET /api/auth/session"]);
+const PUBLIC_ROUTES = new Set(["GET /api/health", "POST /api/auth/login", "POST /api/auth/desktop-login", "GET /api/auth/session"]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -56,6 +56,12 @@ export function sessionCookieName(c: Context<AppEnv>): string {
 }
 
 export function readSessionToken(c: Context<AppEnv>): string | null {
+  // Native desktop requests carry an ordinary session token in Authorization.
+  // Do not fall back to cookies when the desktop marker is present.
+  if (c.req.header("x-talorys-client") === "desktop") {
+    const match = /^Bearer (\\S+)$/.exec(c.req.header("authorization") ?? "");
+    return match?.[1] ?? null;
+  }
   const header = c.req.header("cookie");
   if (!header) return null;
   const name = sessionCookieName(c);
