@@ -54,6 +54,7 @@ describe("project milestones and task hierarchy", () => {
     expect(detached.task.project_id).toBe(project.id);
 
     await inAgent((agent) => {
+      agent.services.tasks.delete(root.id);
       agent.services.projects.delete(project.id);
       agent.services.projects.delete(other.id);
     });
