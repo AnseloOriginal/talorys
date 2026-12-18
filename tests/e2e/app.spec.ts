@@ -223,14 +223,14 @@ test.describe("Talorys owner experience", () => {
     const firstSave = new Promise<void>((resolve) => (firstStarted = resolve));
     let secondSent!: () => void;
     const secondSave = new Promise<void>((resolve) => (secondSent = resolve));
-    let patches = 0;
-    await page.route("**/api/notes/*", async (route) => {
-      if (route.request().method() !== "PATCH") return route.continue();
-      patches++;
-      if (patches === 1) {
+    let syncRequests = 0;
+    await page.route("**/api/sync", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      syncRequests++;
+      if (syncRequests === 1) {
         firstStarted();
         await firstGate;
-      } else if (patches === 2) {
+      } else if (syncRequests === 2) {
         secondSent();
       }
       await route.continue();
@@ -240,9 +240,11 @@ test.describe("Talorys owner experience", () => {
     await title.fill("e2e Ordered save");
     await firstSave;
     await title.fill("e2e Ordered save latest");
-    await page.getByRole("button", { name: "New note" }).click();
-    await Promise.race([secondSave, page.waitForTimeout(250)]);
+    // Navigate away while the first sync is still in flight. The unmount flush
+    // must enqueue the newest draft behind it, not let the older write win.
+    await page.getByRole("link", { name: "Notes" }).first().click();
     releaseFirst();
+    await secondSave;
 
     const latest = page.getByRole("button", { name: /e2e Ordered save latest/ });
     await expect(latest).toBeVisible();
