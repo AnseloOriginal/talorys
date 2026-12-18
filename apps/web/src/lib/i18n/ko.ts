@@ -35,6 +35,7 @@ export const ko = {
   "nav.events": "이벤트",
   "nav.reports": "보고서",
   "nav.planner": "플래너",
+  "nav.projects": "프로젝트",
   "nav.settings": "설정",
   "nav.lock": "잠금",
 
@@ -117,6 +118,9 @@ export const ko = {
   "tasks.fieldPriority": "우선순위",
   "tasks.fieldDue": "마감일",
   "tasks.fieldProject": "프로젝트",
+  "tasks.parentTask": "상위 작업",
+  "tasks.noParentTask": "상위 작업 없음",
+  "tasks.parentTaskHint": "선택 사항. 이 작업을 더 큰 작업 아래에 배치합니다.",
   "tasks.optional": "선택 사항",
   "tasks.noProject": "없음",
   "tasks.deleteTitle": "할 일을 삭제할까요?",
