@@ -36,6 +36,8 @@ export const zhCN = {
   "nav.settings": "设置",
   "nav.lock": "锁定",
 
+  "chat.offlineNotice": "你当前处于离线状态。可以阅读缓存的对话，但发送消息需要连接互联网。",
+
   "chatAlerts.heading": "聊天通知",
   "chatAlerts.label": "此设备",
   "chatAlerts.switch": "在此设备上接收聊天通知",
