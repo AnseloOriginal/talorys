@@ -6,9 +6,9 @@ import { Badge, Button, EmptyState, ErrorNotice, PageHeader, Spinner } from "../
 import { api } from "../lib/api";
 import { useTimezone } from "../hooks/queries";
 
-function localDate(date: Date): string {
+function localDate(date: Date, timezone: string): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -31,7 +31,7 @@ function formatMinutes(minutes: number): string {
 
 export default function PlannerPage() {
   const timezone = useTimezone();
-  const today = localDate(new Date());
+  const today = localDate(new Date(), timezone);
   const [date, setDate] = useState(today);
   const queryClient = useQueryClient();
   const queryKey = ["daily-plan", date];
