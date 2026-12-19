@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { getZonedParts, type Task, type TodayEventsSummary, type TodayProject, type TodaySuggestion } from "@talorys/shared";
-import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, Lightbulb, MessageSquare, Plus, Webhook, X } from "lucide-react";
+import { getZonedParts, type DailyPlan, type Task, type TodayEventsSummary, type TodayProject, type TodaySuggestion } from "@talorys/shared";
+import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, Lightbulb, MessageSquare, Plus, Sparkles, RefreshCw, Webhook, X } from "lucide-react";
 import { OnboardingCard } from "../components/OnboardingCard";
 import { TaskEditor } from "../components/TaskEditor";
 import { actionTypeKey, EventStatusBadge } from "../components/events/EventLabels";
@@ -27,6 +28,7 @@ export default function TodayPage() {
   const { t } = i18n;
   const today = useToday();
   const settings = useSettings();
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Task | null>(null);
   const [suggestionVisible, setSuggestionVisible] = useState(true);
   const [customizing, setCustomizing] = useState(false);
@@ -42,6 +44,16 @@ export default function TodayPage() {
     { invalidate: taskDataKeys, success: t("today.completed") },
   );
   const data = today.data;
+  const planDate = data?.local_date ?? "";
+  const dailyPlan = useQuery({
+    queryKey: ["daily-plan", planDate],
+    queryFn: () => api<{ plan: DailyPlan | null }>(`/productivity/plan?date=${planDate}`).then((result) => result.plan),
+    enabled: !!planDate,
+  });
+  const generatePlan = useMutation({
+    mutationFn: () => api<{ plan: DailyPlan }>("/productivity/plan/generate", { method: "POST", body: { date: planDate } }),
+    onSuccess: (result) => queryClient.setQueryData(["daily-plan", planDate], result.plan),
+  });
   const timezone = data?.timezone ?? settings.data?.timezone ?? "UTC";
   const hour = data ? getZonedParts(new Date(data.generated_at), data.timezone).hour : new Date().getHours();
 
@@ -77,10 +89,32 @@ export default function TodayPage() {
         <div className="space-y-6 animate-fade-in">
           <OnboardingCard />
           {data.suggestion && suggestionVisible && <SuggestionCard suggestion={data.suggestion} onDismiss={() => setSuggestionVisible(false)} />}
-          <section className="rounded-xl border border-accent/25 bg-accent-soft p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-start gap-3"><Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-accent" /><div><h2 className="text-sm font-semibold">What should I work on today?</h2><p className="mt-1 max-w-2xl text-sm text-fg-muted">Ask Talorys AI to review your open tasks, deadlines and project context, then recommend a realistic order for today. It will explain why before you decide.</p></div></div>
-            <Link to={"/chat?prompt=" + encodeURIComponent("Review my open tasks, deadlines, priorities and project context. Recommend the most important tasks I should work on today in a realistic order. Explain why each task matters. Do not change anything without asking.")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90">Get AI recommendations <ArrowRight className="h-4 w-4" /></Link>
-          </div></section>
+          <section className="overflow-hidden rounded-xl border border-accent/25 bg-accent-soft">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+              <div className="flex items-start gap-3"><Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-accent" /><div><h2 className="text-sm font-semibold">What should I work on today?</h2><p className="mt-1 max-w-2xl text-sm text-fg-muted">Talorys' daily planner ranks your existing tasks using AI, deadlines, priorities, your available work hours and feedback on previous recommendations. It never changes your tasks.</p></div></div>
+              <Button onClick={() => generatePlan.mutate()} loading={generatePlan.isPending} disabled={generatePlan.isPending || !planDate}>
+                {dailyPlan.data ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                {dailyPlan.data ? "Regenerate plan" : "Get recommendations"}
+              </Button>
+            </div>
+            {generatePlan.isError && <div className="border-t border-border bg-surface px-4 py-3"><ErrorNotice error={generatePlan.error} onRetry={() => generatePlan.mutate()} /></div>}
+            {dailyPlan.isError && !dailyPlan.data && <div className="border-t border-border bg-surface px-4 py-3"><ErrorNotice error={dailyPlan.error} onRetry={() => void dailyPlan.refetch()} /></div>}
+            {dailyPlan.data && <div className="border-t border-border bg-surface">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <div><p className="text-sm font-semibold">Today's recommended order</p><p className="mt-0.5 text-xs text-fg-muted">{dailyPlan.data.strategy === "ai" ? `AI recommendation · ${dailyPlan.data.provider ?? "AI"} / ${dailyPlan.data.model ?? "model"}` : "Priority-based fallback · AI unavailable or not selected"} · ${dailyPlan.data.planned_minutes} of ${dailyPlan.data.available_minutes} minutes planned</p></div>
+                <Link to="/planner" className="text-xs font-medium text-accent hover:underline">Open full planner <ArrowRight className="inline h-3 w-3" /></Link>
+              </div>
+              {dailyPlan.data.items.length ? <ol className="divide-y divide-border">
+                {dailyPlan.data.items.slice(0, 5).map((item, index) => <li key={item.task_id} className="flex items-start gap-3 px-4 py-3">
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent">{index + 1}</span>
+                  <div className="min-w-0 flex-1"><p className="text-sm font-medium">{item.title}</p><p className="mt-0.5 text-xs text-fg-subtle">{item.start_local}–{item.end_local} · {item.estimated_minutes} min{item.project_name ? ` · ${item.project_name}` : ""}</p>{item.rationale && <p className="mt-1 text-xs leading-5 text-fg-muted">{item.rationale}</p>}</div>
+                  <Badge>{item.priority}</Badge>
+                </li>)}
+              </ol> : <p className="px-4 py-5 text-center text-sm text-fg-muted">No tasks fit today's available work hours.</p>}
+              {dailyPlan.data.items.length > 5 && <p className="px-4 py-2 text-xs text-fg-muted">And {dailyPlan.data.items.length - 5} more planned task(s).</p>}
+              {dailyPlan.data.overflow.length > 0 && <p className="border-t border-border px-4 py-2 text-xs text-fg-muted">{dailyPlan.data.overflow.length} task(s) left unscheduled rather than overloading your day.</p>}
+            </div>}
+          </section>
 
           <section aria-label={t("today.overview")} className={cn("grid grid-cols-2 gap-3 sm:grid-cols-4", !visible("overview") && "hidden")}>
             <SummaryCard to="/tasks?view=overdue" value={data.counts.overdue} label={t("today.overdue")} tone={data.counts.overdue ? "danger" : undefined} />
