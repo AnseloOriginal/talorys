@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { getZonedParts, type Task, type TodayEventsSummary, type TodayProject, type TodaySuggestion } from "@talorys/shared";
 import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, Lightbulb, MessageSquare, Plus, Webhook, X } from "lucide-react";
@@ -17,6 +17,11 @@ export function greetingKey(hour: number): "today.goodMorning" | "today.goodAfte
   return "today.goodEvening";
 }
 
+const DASHBOARD_SECTIONS = ["overview", "focus", "reminders", "projects", "upcoming", "schedule", "activity"] as const;
+type DashboardSection = typeof DASHBOARD_SECTIONS[number];
+const DASHBOARD_LABELS: Record<DashboardSection, string> = { overview: "Task overview", focus: "Today's focus", reminders: "Upcoming reminders", projects: "Active projects", upcoming: "Upcoming tasks", schedule: "Overdue and due today", activity: "Recent activity" };
+const DASHBOARD_KEY = "talorys.today.sections.v1";
+
 export default function TodayPage() {
   const i18n = useI18n();
   const { t } = i18n;
@@ -24,6 +29,14 @@ export default function TodayPage() {
   const settings = useSettings();
   const [editing, setEditing] = useState<Task | null>(null);
   const [suggestionVisible, setSuggestionVisible] = useState(true);
+  const [customizing, setCustomizing] = useState(false);
+  const [sections, setSections] = useState<DashboardSection[]>(() => {
+    try { const raw = localStorage.getItem(DASHBOARD_KEY); const value: unknown = raw ? JSON.parse(raw) : DASHBOARD_SECTIONS; return Array.isArray(value) ? DASHBOARD_SECTIONS.filter((key) => value.includes(key)) : [...DASHBOARD_SECTIONS]; }
+    catch { return [...DASHBOARD_SECTIONS]; }
+  });
+  useEffect(() => { try { localStorage.setItem(DASHBOARD_KEY, JSON.stringify(sections)); } catch { /* session-only fallback */ } }, [sections]);
+  const visible = (key: DashboardSection) => sections.includes(key);
+  const toggleSection = (key: DashboardSection) => setSections((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
   const toggle = useApiMutation(
     (task: Task) => api(`/tasks/${task.id}`, { method: "PATCH", body: { status: "done" } }),
     { invalidate: taskDataKeys, success: t("today.completed") },
@@ -49,6 +62,10 @@ export default function TodayPage() {
         </div>
       </header>
 
+      {customizing && <section className="mb-5 rounded-xl border border-border bg-surface p-4" aria-label="Customize dashboard">
+        <div className="flex items-center justify-between gap-3"><div><h2 className="text-sm font-semibold">Customize your dashboard</h2><p className="mt-1 text-xs text-fg-muted">Choose which sections appear. Preferences are saved on this device.</p></div><Button variant="ghost" size="sm" onClick={() => setSections([...DASHBOARD_SECTIONS])}>Reset</Button></div>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{DASHBOARD_SECTIONS.map((key) => <label key={key} className="flex cursor-pointer items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm hover:bg-subtle"><input type="checkbox" checked={visible(key)} onChange={() => toggleSection(key)} />{DASHBOARD_LABELS[key]}</label>)}</div>
+      </section>}
       {today.error ? (
         <div className="space-y-4">
           <ErrorNotice error={today.error} onRetry={() => void today.refetch()} />
@@ -60,8 +77,12 @@ export default function TodayPage() {
         <div className="space-y-6 animate-fade-in">
           <OnboardingCard />
           {data.suggestion && suggestionVisible && <SuggestionCard suggestion={data.suggestion} onDismiss={() => setSuggestionVisible(false)} />}
+          <section className="rounded-xl border border-accent/25 bg-accent-soft p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3"><Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-accent" /><div><h2 className="text-sm font-semibold">What should I work on today?</h2><p className="mt-1 max-w-2xl text-sm text-fg-muted">Ask Talorys AI to review your open tasks, deadlines and project context, then recommend a realistic order for today. It will explain why before you decide.</p></div></div>
+            <Link to={"/chat?prompt=" + encodeURIComponent("Review my open tasks, deadlines, priorities and project context. Recommend the most important tasks I should work on today in a realistic order. Explain why each task matters. Do not change anything without asking.")} className="inline-flex h-9 items-center gap-2 rounded-lg bg-accent px-3 text-sm font-medium text-accent-fg hover:opacity-90">Get AI recommendations <ArrowRight className="h-4 w-4" /></Link>
+          </div></section>
 
-          <section aria-label={t("today.overview")} className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <section aria-label={t("today.overview")} className={cn("grid grid-cols-2 gap-3 sm:grid-cols-4", !visible("overview") && "hidden")}>
             <SummaryCard to="/tasks?view=overdue" value={data.counts.overdue} label={t("today.overdue")} tone={data.counts.overdue ? "danger" : undefined} />
             <SummaryCard to="/tasks?view=today" value={data.counts.today} label={t("today.dueToday")} />
             <SummaryCard to="/tasks?view=upcoming" value={data.counts.upcoming} label={t("today.upcoming")} />
@@ -69,7 +90,7 @@ export default function TodayPage() {
           </section>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]">
-            <section aria-labelledby="focus-heading" className="overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="focus-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
               <SectionHeading id="focus-heading" title={t("today.focus")} description={t("today.focusHint")} action={<Link to="/tasks?view=open" className="text-xs font-medium text-accent hover:underline">{t("today.allTasks")}</Link>} />
               {data.focus.length ? (
                 <ul className="divide-y divide-border border-t border-border">
@@ -85,7 +106,7 @@ export default function TodayPage() {
               )}
             </section>
 
-            <section aria-labelledby="events-heading" className="overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="events-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
               <SectionHeading id="events-heading" title={t("today.nextEvents")} description={t("today.nextEventsHint")} action={<Link to="/automations" className="text-xs font-medium text-accent hover:underline">{t("today.manage")}</Link>} />
               {data.automations.length ? (
                 <ul className="divide-y divide-border border-t border-border">
@@ -109,7 +130,7 @@ export default function TodayPage() {
           </div>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]">
-            <section aria-labelledby="projects-heading" className="overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="projects-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
               <SectionHeading id="projects-heading" title={t("today.projects")} description={t("today.projectsHint")} action={<Link to="/projects" className="text-xs font-medium text-accent hover:underline">{t("today.allProjects")}</Link>} />
               {data.projects.length ? (
                 <ul className="divide-y divide-border border-t border-border">{data.projects.map((project) => <ProjectRow key={project.id} project={project} timezone={timezone} />)}</ul>
@@ -118,10 +139,10 @@ export default function TodayPage() {
               )}
             </section>
 
-            <TaskGroup title={t("today.upcomingTasks")} tasks={data.tasks.upcoming} timezone={timezone} projects={data.projects} onOpen={setEditing} onComplete={(task) => toggle.mutate(task)} completingId={toggle.isPending ? toggle.variables?.id : undefined} viewAll="/tasks?view=upcoming" empty={t("today.noUpcoming")} />
+            <div className={!visible("upcoming") ? "hidden" : undefined}><TaskGroup title={t("today.upcomingTasks")} tasks={data.tasks.upcoming} timezone={timezone} projects={data.projects} onOpen={setEditing} onComplete={(task) => toggle.mutate(task)} completingId={toggle.isPending ? toggle.variables?.id : undefined} viewAll="/tasks?view=upcoming" empty={t("today.noUpcoming")} /></div>
           </div>
 
-          <section aria-labelledby="schedule-heading" className="rounded-xl border border-border bg-surface">
+          <section aria-labelledby="schedule-heading" className={cn("rounded-xl border border-border bg-surface">
             <SectionHeading id="schedule-heading" title={t("today.taskSchedule")} description={t("today.taskScheduleHint")} />
             <div className="grid border-t border-border md:grid-cols-2">
               <TaskGroup title={t("today.overdueTasks")} tasks={data.tasks.overdue} timezone={timezone} projects={data.projects} onOpen={setEditing} onComplete={(task) => toggle.mutate(task)} completingId={toggle.isPending ? toggle.variables?.id : undefined} viewAll="/tasks?view=overdue" empty={t("today.noOverdue")} embedded />
@@ -129,7 +150,7 @@ export default function TodayPage() {
             </div>
           </section>
 
-          {data.events && (data.events.recent.length > 0 || data.events.failed_count > 0 || data.events.pending_approvals > 0 || data.events.active_sources > 0) && (
+          {visible("activity") && data.events && (data.events.recent.length > 0 || data.events.failed_count > 0 || data.events.pending_approvals > 0 || data.events.active_sources > 0) && (
             <RecentEventsSection events={data.events} />
           )}
         </div>
