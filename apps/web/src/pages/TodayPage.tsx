@@ -90,7 +90,7 @@ export default function TodayPage() {
           </section>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]">
-            <section aria-labelledby="focus-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="focus-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface", !visible("focus") && "hidden")}>
               <SectionHeading id="focus-heading" title={t("today.focus")} description={t("today.focusHint")} action={<Link to="/tasks?view=open" className="text-xs font-medium text-accent hover:underline">{t("today.allTasks")}</Link>} />
               {data.focus.length ? (
                 <ul className="divide-y divide-border border-t border-border">
@@ -106,7 +106,7 @@ export default function TodayPage() {
               )}
             </section>
 
-            <section aria-labelledby="events-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="events-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface", !visible("reminders") && "hidden")}>
               <SectionHeading id="events-heading" title={t("today.nextEvents")} description={t("today.nextEventsHint")} action={<Link to="/automations" className="text-xs font-medium text-accent hover:underline">{t("today.manage")}</Link>} />
               {data.automations.length ? (
                 <ul className="divide-y divide-border border-t border-border">
@@ -130,7 +130,7 @@ export default function TodayPage() {
           </div>
 
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(17rem,1fr)]">
-            <section aria-labelledby="projects-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface">
+            <section aria-labelledby="projects-heading" className={cn("overflow-hidden rounded-xl border border-border bg-surface", !visible("projects") && "hidden")}>
               <SectionHeading id="projects-heading" title={t("today.projects")} description={t("today.projectsHint")} action={<Link to="/projects" className="text-xs font-medium text-accent hover:underline">{t("today.allProjects")}</Link>} />
               {data.projects.length ? (
                 <ul className="divide-y divide-border border-t border-border">{data.projects.map((project) => <ProjectRow key={project.id} project={project} timezone={timezone} />)}</ul>
@@ -142,7 +142,7 @@ export default function TodayPage() {
             <div className={!visible("upcoming") ? "hidden" : undefined}><TaskGroup title={t("today.upcomingTasks")} tasks={data.tasks.upcoming} timezone={timezone} projects={data.projects} onOpen={setEditing} onComplete={(task) => toggle.mutate(task)} completingId={toggle.isPending ? toggle.variables?.id : undefined} viewAll="/tasks?view=upcoming" empty={t("today.noUpcoming")} /></div>
           </div>
 
-          <section aria-labelledby="schedule-heading" className={cn("rounded-xl border border-border bg-surface">
+          <section aria-labelledby="schedule-heading" className={cn("rounded-xl border border-border bg-surface", !visible("schedule") && "hidden")}>
             <SectionHeading id="schedule-heading" title={t("today.taskSchedule")} description={t("today.taskScheduleHint")} />
             <div className="grid border-t border-border md:grid-cols-2">
               <TaskGroup title={t("today.overdueTasks")} tasks={data.tasks.overdue} timezone={timezone} projects={data.projects} onOpen={setEditing} onComplete={(task) => toggle.mutate(task)} completingId={toggle.isPending ? toggle.variables?.id : undefined} viewAll="/tasks?view=overdue" empty={t("today.noOverdue")} embedded />
