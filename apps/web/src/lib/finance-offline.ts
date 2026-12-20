@@ -1,0 +1,43 @@
+import { api } from "./api";
+import { getMeta, setMeta } from "./local-store";
+
+export type FinanceQueuedWrite = { path: string; body: Record<string, unknown> };
+export type FinanceLocalSnapshot = {
+  accounts: { id: string; balance_minor: number; [key: string]: unknown }[];
+  transactions: { id: string; [key: string]: unknown }[];
+  goals: { id: string; [key: string]: unknown }[];
+  budgets: { id: string; [key: string]: unknown }[];
+};
+
+const emptySnapshot = (): FinanceLocalSnapshot => ({ accounts: [], transactions: [], goals: [], budgets: [] });
+
+export async function queueFinanceWrite(path: string, body: Record<string, unknown>): Promise<void> {
+  const queue = await getMeta<FinanceQueuedWrite[]>("finance-outbox") ?? [];
+  // The same client-generated ID can be queued again after a retry without creating a second local entry.
+  if (!queue.some((item) => item.body.id === body.id)) {
+    queue.push({ path, body });
+    await setMeta("finance-outbox", queue);
+  }
+  const snapshot = await getMeta<FinanceLocalSnapshot>("finance-snapshot") ?? emptySnapshot();
+  const id = String(body.id);
+  if (path.endsWith("/accounts") && !snapshot.accounts.some((item) => item.id === id)) {
+    snapshot.accounts.unshift({ ...body, balance_minor: Number(body.opening_balance_minor ?? 0) } as FinanceLocalSnapshot["accounts"][number]);
+  }
+  if (path.endsWith("/transactions") && !snapshot.transactions.some((item) => item.id === id)) snapshot.transactions.unshift(body as FinanceLocalSnapshot["transactions"][number]);
+  if (path.endsWith("/goals") && !snapshot.goals.some((item) => item.id === id)) snapshot.goals.unshift(body as FinanceLocalSnapshot["goals"][number]);
+  if (path.endsWith("/budgets") && !snapshot.budgets.some((item) => item.id === id)) snapshot.budgets.unshift(body as FinanceLocalSnapshot["budgets"][number]);
+  await setMeta("finance-snapshot", snapshot);
+}
+
+export async function flushFinanceOutbox(): Promise<void> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return;
+  const queue = await getMeta<FinanceQueuedWrite[]>("finance-outbox") ?? [];
+  let acknowledged = 0;
+  for (const item of queue) {
+    await api(item.path, { method: "POST", body: item.body });
+    acknowledged += 1;
+    // Persist progress after every acknowledgement; a later failure must not replay the whole queue.
+    await setMeta("finance-outbox", queue.slice(acknowledged));
+  }
+  if (acknowledged) await setMeta("finance-snapshot", await api<FinanceLocalSnapshot>("/finance"));
+}
