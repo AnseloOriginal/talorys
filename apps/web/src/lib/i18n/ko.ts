@@ -35,6 +35,7 @@ export const ko = {
   "nav.events": "이벤트",
   "nav.reports": "보고서",
   "nav.planner": "플래너",
+  "nav.finance": "금융",
   "nav.bucketList": "버킷 리스트",
   "nav.projects": "프로젝트",
   "nav.settings": "설정",
