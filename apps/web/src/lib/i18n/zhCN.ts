@@ -35,6 +35,7 @@ export const zhCN = {
   "nav.events": "事件",
   "nav.reports": "报告",
   "nav.planner": "计划",
+  "nav.bucketList": "愿望清单",
   "nav.projects": "项目",
   "nav.settings": "设置",
   "nav.lock": "锁定",
