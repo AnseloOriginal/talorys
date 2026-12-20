@@ -18,12 +18,13 @@ export function OfflineSyncControl() {
     const refresh = async () => {
       if (!localStoreAvailable()) return;
       try {
-        const [records, loaded] = await Promise.all([
+        const [records, bucketQueue, loaded] = await Promise.all([
           pendingMutations(),
+          getMeta<unknown[]>("bucket-list-outbox"),
           getMeta<boolean>("snapshot-loaded"),
         ]);
         if (active) {
-          setPending(records.length);
+          setPending(records.length + (bucketQueue?.length ?? 0));
           setSnapshotLoaded(loaded === true);
         }
       } catch (error) {
