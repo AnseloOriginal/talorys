@@ -35,6 +35,7 @@ export const zhTW = {
   "nav.events": "事件",
   "nav.reports": "報告",
   "nav.planner": "規劃",
+  "nav.bucketList": "願望清單",
   "nav.projects": "專案",
   "nav.settings": "設定",
   "nav.lock": "鎖定",
