@@ -49,7 +49,7 @@ export default function BucketListPage() {
       <Button onClick={openNew}><Plus className="mr-1 h-4 w-4"/>Add an item</Button>
     </div>
     <div className="mb-5 flex flex-wrap gap-2">
-      {(["active","completed","all"] as const).map(f=><button key={f} onClick={()=>setFilter(f)} className={`rounded-lg px-3 py-2 text-sm font-medium ${filter===f?"bg-accent text-accent-fg":"border border-border text-fg-muted hover:bg-subtle"}`}>{f==="active"?"To pursue":f==="completed"?"Achievements":"Everything"}</button>)}
+      {(["active","completed","all"] as const).map(f=><button type="button" key={f} onClick={()=>setFilter(f)} className={`rounded-lg px-3 py-2 text-sm font-medium ${filter===f?"bg-accent text-accent-fg":"border border-border text-fg-muted hover:bg-subtle"}`}>{f==="active"?"To pursue":f==="completed"?"Achievements":"Everything"}</button>)}
       <span className="ml-auto self-center text-xs text-fg-muted">{items.filter(i=>i.status==="completed").length} completed · {items.filter(i=>i.status==="in_progress").length} in progress</span>
     </div>
     {showForm && <form className="mb-6 rounded-2xl border border-border bg-surface p-4 sm:p-5" onSubmit={e=>{e.preventDefault();if(form.title.trim())save.mutate();}}>
