@@ -31,7 +31,7 @@ export default function TodayPage() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Task | null>(null);
   const [suggestionVisible, setSuggestionVisible] = useState(true);
-  const [customizing, setCustomizing] = useState(false);
+  const [customizing] = useState(false);
   const [sections, setSections] = useState<DashboardSection[]>(() => {
     try { const raw = localStorage.getItem(DASHBOARD_KEY); const value: unknown = raw ? JSON.parse(raw) : DASHBOARD_SECTIONS; return Array.isArray(value) ? DASHBOARD_SECTIONS.filter((key) => value.includes(key)) : [...DASHBOARD_SECTIONS]; }
     catch { return [...DASHBOARD_SECTIONS]; }
