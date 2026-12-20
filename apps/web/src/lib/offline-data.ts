@@ -228,6 +228,12 @@ async function localEntityRead<T>(path: string): Promise<T | undefined> {
   const url = new URL(path, "https://local.invalid");
   const parts = url.pathname.split("/").filter(Boolean);
   const [collection, id] = parts;
+  if (collection === "bucket-list") {
+    const pending = await getMeta<{ item: Record<string, unknown> }[]>("bucket-list-outbox") ?? [];
+    const cached = await readCachedResponse<{ items?: Record<string, unknown>[] }>("/bucket-list");
+    if (pending.length || cached) return { items: [...pending.map((entry) => entry.item), ...(cached?.items ?? [])] } as T;
+    return undefined;
+  }
   if (collection === "tasks") {
     const all = await listEntities<Task>("task");
     const snapshotLoaded = (await getMeta<boolean>("snapshot-loaded")) === true;
@@ -345,6 +351,29 @@ export async function localMutation(
 ): Promise<{ handled: true; value: unknown; mutationIds: string[] } | { handled: false }> {
   const url = new URL(path, "https://local.invalid");
   const [, collection, rawId] = url.pathname.split("/");
+  if (collection === "bucket-list" && url.pathname === "/bucket-list" && method === "POST") {
+    const input = (body ?? {}) as Record<string, unknown>;
+    const title = typeof input.title === "string" ? input.title.trim() : "";
+    const action = typeof input.action === "string" ? input.action : "do";
+    if (!title) throw new Error("Give this bucket list item a title.");
+    if (action === "custom" && !(typeof input.custom_action === "string" && input.custom_action.trim())) throw new Error("Name your custom action.");
+    const timestamp = new Date().toISOString();
+    const item = {
+      id: `local-${crypto.randomUUID()}`, title, action,
+      custom_action: typeof input.custom_action === "string" ? input.custom_action : null,
+      next_step: typeof input.next_step === "string" ? input.next_step : "",
+      status: "not_started", target_date: typeof input.target_date === "string" ? input.target_date : null,
+      estimated_cost: typeof input.estimated_cost === "number" ? input.estimated_cost : null,
+      currency: typeof input.currency === "string" ? input.currency : "NGN",
+      notes: typeof input.notes === "string" ? input.notes : "",
+      created_at: timestamp, updated_at: timestamp, completed_at: null, converted_task_id: null,
+      _pending_sync: true,
+    };
+    const pending = await getMeta<{ item: Record<string, unknown>; payload: Record<string, unknown> }[]>("bucket-list-outbox") ?? [];
+    pending.push({ item, payload: input });
+    await setMeta("bucket-list-outbox", pending);
+    return { handled: true, value: { item }, mutationIds: [] };
+  }
   const isMilestoneCollection = collection === "milestones" || (collection === "projects" && url.pathname.endsWith("/milestones"));
   const entity = isMilestoneCollection ? "milestone" : ({ tasks: "task", notes: "note", projects: "project" } as const)[collection as "tasks" | "notes" | "projects"];
   if (!entity || (method !== "POST" && method !== "PATCH" && method !== "DELETE")) return { handled: false };
