@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban } from "lucide-react";
+import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
 import { NotificationCenter } from "./NotificationCenter";
@@ -19,6 +19,7 @@ const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: Luc
   { to: "/chat", label: "nav.chat", icon: MessageSquare },
   { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
   { to: "/projects", label: "nav.projects", icon: FolderKanban },
+  { to: "/bucket-list", label: "Bucket List" as NavKey, icon: ListChecks },
   { to: "/memory", label: "nav.memory", icon: Brain },
   { to: "/notes", label: "nav.notes", icon: NotebookPen },
   { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
