@@ -11,7 +11,7 @@ const accountSchema = z.object({
   currency, opening_balance_minor: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 });
 const transactionSchema = z.object({
-  id, account_id: id, kind: z.enum(["income","expense","deposit","withdrawal","transfer"]),
+  id, account_id: id, kind: z.enum(["income","expense","deposit","withdrawal"]),
   amount_minor: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), currency,
   description: z.string().max(500).default(""), category: z.string().trim().max(80).default("other"),
   occurred_at: z.string().datetime({ offset: true }),
