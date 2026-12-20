@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { Database } from "../db/database";
 import { TaskRepository } from "../db/repositories/tasks";
+import { BucketListRepository } from "../db/repositories/bucket-list";
 import { MilestoneRepository } from "../db/repositories/milestones";
 import { MemoryRepository } from "../db/repositories/memories";
 import { NoteRepository, ProjectRepository } from "../db/repositories/notes";
@@ -39,6 +40,7 @@ import type { AIProvider } from "../ai/provider";
 export interface Services {
   db: Database;
   tasks: TaskRepository;
+  bucketList: BucketListRepository;
   milestones: MilestoneRepository;
   memories: MemoryRepository;
   notes: NoteRepository;
@@ -110,6 +112,7 @@ export function createServices(
   const memories = new MemoryRepository(db);
   const usage = new UsageService(db);
   const tasks = new TaskRepository(db);
+  const bucketList = new BucketListRepository(db);
   const milestones = new MilestoneRepository(db);
   const notes = new NoteRepository(db);
   const projects = new ProjectRepository(db);
@@ -178,6 +181,7 @@ export function createServices(
   return {
     db,
     tasks,
+    bucketList,
     milestones,
     memories,
     notes,
