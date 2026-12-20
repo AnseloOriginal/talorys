@@ -37,7 +37,7 @@ export default function BucketListPage() {
     onError:(e)=>toast(errorMessage(e,"Could not save item"),"error")
   });
   const changeStatus = useMutation({mutationFn:({id,status}:{id:string;status:Status})=>api("/bucket-list/"+id,{method:"PATCH",body:{status}}),onSuccess:refresh});
-  const convert = useMutation({mutationFn:(id:string)=>api<{task:{id:string}}>("/bucket-list/"+id+"/convert",{method:"POST"}),onSuccess:(r)=>{void refresh();void qc.invalidateQueries({queryKey:["tasks"]});toast("Added to your tasks");}});
+  const convert = useMutation({mutationFn:(id:string)=>api<{task:{id:string}}>("/bucket-list/"+id+"/convert",{method:"POST"}),onSuccess:()=>{void refresh();void qc.invalidateQueries({queryKey:["tasks"]});toast("Added to your tasks");}});
   const remove = useMutation({mutationFn:(id:string)=>api("/bucket-list/"+id,{method:"DELETE"}),onSuccess:refresh});
   const items = itemsQuery.data ?? [];
   const visible = useMemo(()=>items.filter(i=>filter==="all" || (filter==="completed"?i.status==="completed":i.status==="not_started"||i.status==="in_progress")),[items,filter]);
@@ -71,7 +71,7 @@ export default function BucketListPage() {
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-subtle">{item.target_date&&<span>Target {item.target_date}</span>}{item.estimated_cost!==null&&<span>{item.currency} {item.estimated_cost.toLocaleString()}</span>}</div>{item.notes&&<p className="mt-2 whitespace-pre-wrap text-xs text-fg-subtle">{item.notes}</p>}
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
             {item.status!=="completed"&&item.status!=="dropped"&&item.status!=="converted"&&<Button size="sm" variant="secondary" onClick={()=>changeStatus.mutate({id:item.id,status:item.status==="not_started"?"in_progress":"completed"})}>{item.status==="not_started"?<><Clock3 className="mr-1 h-3.5 w-3.5"/>Start</>:<><Check className="mr-1 h-3.5 w-3.5"/>Complete</>}</Button>}
-            {item.status!=="completed"&&item.status!=="converted"&&<Button size="sm" onClick={()=>convert.mutate(item.id)}><ArrowRight className="mr-1 h-3.5 w-3.5"/>Turn into task</Button>}
+            {item.status!=="completed"&&item.status!=="converted"&&<Button size="sm" onClick={()=>convert.mutate(item.id)}><ArrowRight className="mr-1 h-3.5 w-3.5"/>Turn into task</Button>}{item.status!=="dropped"&&item.status!=="completed"&&item.status!=="converted"&&<Button size="sm" variant="ghost" onClick={()=>changeStatus.mutate({id:item.id,status:"dropped"})}>Drop</Button>}
             <Button size="sm" variant="ghost" onClick={()=>openEdit(item)}>Edit</Button>
             <Button size="sm" variant="ghost" onClick={()=>{if(confirm("Delete this bucket list item?"))remove.mutate(item.id)}}><Trash2 className="h-3.5 w-3.5"/></Button>
           </div>
