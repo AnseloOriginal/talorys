@@ -20,7 +20,7 @@ const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: Luc
   { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
   { to: "/projects", label: "nav.projects", icon: FolderKanban },
   { to: "/bucket-list", label: "nav.bucketList", icon: ListChecks },
-  { to: "/finance", label: "nav.finance" as NavKey, icon: Wallet },
+  { to: "/finance", label: "nav.finance", icon: Wallet },
   { to: "/memory", label: "nav.memory", icon: Brain },
   { to: "/notes", label: "nav.notes", icon: NotebookPen },
   { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
