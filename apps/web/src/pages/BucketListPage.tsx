@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Archive, ArrowRight, Check, Circle, Clock3, Plus, Trash2, X } from "lucide-react";
 import { api } from "../lib/api";
+import { errorMessage } from "../hooks/toast";
 import { Button, Input, Select, Textarea, Badge, Spinner, ErrorNotice, EmptyState } from "../components/ui";
 import { useToast } from "../hooks/toast";
 
@@ -22,7 +23,7 @@ export default function BucketListPage() {
   const [form,setForm] = useState(blank);
   const [filter,setFilter] = useState<"active"|"completed"|"all">("active");
   const qc = useQueryClient();
-  const { toast } = useToast();
+  const toast = useToast();
   const itemsQuery = useQuery({ queryKey:["bucket-list"], queryFn:()=>api<{items:Item[]}>("/bucket-list").then(r=>r.items) });
   const refresh = () => qc.invalidateQueries({queryKey:["bucket-list"]});
   const save = useMutation({
@@ -32,11 +33,11 @@ export default function BucketListPage() {
         next_step:form.next_step,target_date:form.target_date||null,
         estimated_cost:form.estimated_cost===""?null:Number(form.estimated_cost),currency:form.currency,notes:form.notes}
     }),
-    onSuccess:()=>{void refresh();setShowForm(false);setEditing(null);setForm(blank);toast({title:"Bucket list item saved"});},
-    onError:(e)=>toast({title:"Could not save item",description:e instanceof Error?e.message:String(e),variant:"destructive"})
+    onSuccess:()=>{void refresh();setShowForm(false);setEditing(null);setForm(blank);toast("Bucket list item saved");},
+    onError:(e)=>toast(errorMessage(e,"Could not save item"),"error")
   });
   const changeStatus = useMutation({mutationFn:({id,status}:{id:string;status:Status})=>api("/bucket-list/"+id,{method:"PATCH",body:{status}}),onSuccess:refresh});
-  const convert = useMutation({mutationFn:(id:string)=>api<{task:{id:string}}>("/bucket-list/"+id+"/convert",{method:"POST"}),onSuccess:(r)=>{void refresh();void qc.invalidateQueries({queryKey:["tasks"]});toast({title:"Added to your tasks"});}});
+  const convert = useMutation({mutationFn:(id:string)=>api<{task:{id:string}}>("/bucket-list/"+id+"/convert",{method:"POST"}),onSuccess:(r)=>{void refresh();void qc.invalidateQueries({queryKey:["tasks"]});toast("Added to your tasks");}});
   const remove = useMutation({mutationFn:(id:string)=>api("/bucket-list/"+id,{method:"DELETE"}),onSuccess:refresh});
   const items = itemsQuery.data ?? [];
   const visible = useMemo(()=>items.filter(i=>filter==="all" || (filter==="completed"?i.status==="completed":i.status==="not_started"||i.status==="in_progress")),[items,filter]);
