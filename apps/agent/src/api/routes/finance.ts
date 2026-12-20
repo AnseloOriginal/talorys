@@ -19,11 +19,11 @@ const transactionSchema = z.object({
 const goalSchema = z.object({
   id, title: z.string().trim().min(1).max(160), target_minor: z.number().int().positive(),
   currency, saved_minor: z.number().int().min(0), monthly_contribution_minor: z.number().int().min(0),
-  target_date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).nullable(), linked_bucket_item_id: z.string().max(64).nullable(),
+  target_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(), linked_bucket_item_id: z.string().max(64).nullable(),
 }).refine((v) => v.saved_minor <= v.target_minor, { path: ["saved_minor"], message: "Savings cannot exceed the target." });
 const budgetSchema = z.object({
   id, name: z.string().trim().min(1).max(120), category: z.string().trim().max(80).default("general"),
-  amount_minor: z.number().int().positive(), currency, period: z.enum(["weekly","monthly","yearly"]), starts_on: z.string().date(),
+  amount_minor: z.number().int().positive(), currency, period: z.enum(["weekly","monthly","yearly"]), starts_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
 financeRoutes.get("/finance", (c) => c.json(c.env.agent.services.finance.snapshot()));
