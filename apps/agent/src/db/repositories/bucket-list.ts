@@ -34,7 +34,7 @@ export class BucketListRepository {
   update(id: string, patch: Partial<BucketItemInput>): BucketItem {
     const current = this.require(id), next = { ...current, ...patch, updated_at: now() };
     const completedAt = patch.status === "completed" ? (current.completed_at ?? next.updated_at) :
-      patch.status && patch.status !== "completed" ? null : current.completed_at;
+      patch.status ? null : current.completed_at;
     this.db.run(`UPDATE tal_bucket_items SET title=?,action=?,custom_action=?,next_step=?,status=?,
       target_date=?,estimated_cost=?,currency=?,notes=?,updated_at=?,completed_at=? WHERE id=?`,
       next.title.trim(),next.action,next.custom_action,next.next_step,next.status,next.target_date,
