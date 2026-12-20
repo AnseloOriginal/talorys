@@ -6,6 +6,7 @@ import {
   getMeta,
   localStoreAvailable,
   pendingMutations,
+  readCachedResponse,
   setMeta,
 } from "./local-store";
 import { cacheApiResponse, canCachePath, isOffline, localMutation, offlineRead } from "./offline-data";
@@ -144,7 +145,7 @@ export async function flushOutbox(): Promise<void> {
       const bucketQueue = await getMeta<{ item: Record<string, unknown>; payload: Record<string, unknown> }[]>("bucket-list-outbox") ?? [];
       for (const queued of bucketQueue) {
         const created = await request<{ item: Record<string, unknown> }>("/bucket-list", { method: "POST", body: queued.payload });
-        const cached = await getMeta<{ items?: Record<string, unknown>[] }>("bucket-list-cache");
+        const cached = await readCachedResponse<{ items?: Record<string, unknown>[] }>("/bucket-list");
         const serverItems = cached?.items ?? [];
         await cacheApiResponse("/bucket-list", { items: [created.item, ...serverItems.filter((item) => item.id !== created.item.id)] });
         const remaining = (await getMeta<typeof bucketQueue>("bucket-list-outbox") ?? []).filter((entry) => entry.item.id !== queued.item.id);
