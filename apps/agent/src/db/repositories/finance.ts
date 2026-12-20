@@ -6,7 +6,7 @@ export type FinanceAccount = {
   created_at: string; updated_at: string;
 };
 export type FinanceTransaction = {
-  id: string; account_id: string; kind: "income" | "expense" | "deposit" | "withdrawal" | "transfer";
+  id: string; account_id: string; kind: "income" | "expense" | "deposit" | "withdrawal";
   amount_minor: number; currency: string; description: string; category: string;
   occurred_at: string; created_at: string; reversed_by: string | null;
 };
