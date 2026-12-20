@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, NetworkError } from "../lib/api";
-import { getMeta } from "../lib/local-store";
+import { getMeta, setMeta } from "../lib/local-store";
 import { flushFinanceOutbox, queueFinanceWrite } from "../lib/finance-offline";
 import { Button, Input, Select } from "../components/ui";
 import { errorMessage, useToast } from "../hooks/toast";
