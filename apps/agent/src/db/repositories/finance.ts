@@ -1,5 +1,4 @@
-import { type Database, newId, now } from "../database";
-import { NotFoundError } from "../../api/errors";
+import { type Database, now } from "../database";
 
 export type FinanceAccount = {
   id: string; name: string; kind: "cash" | "bank" | "wallet" | "other";
