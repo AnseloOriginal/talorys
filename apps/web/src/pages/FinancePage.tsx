@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { getMeta, setMeta } from "../lib/local-store";
+import { api, NetworkError } from "../lib/api";
+import { getMeta } from "../lib/local-store";
+import { flushFinanceOutbox, queueFinanceWrite } from "../lib/finance-offline";
 import { Button, Input, Select } from "../components/ui";
 import { errorMessage, useToast } from "../hooks/toast";
 
@@ -10,7 +11,6 @@ type Transaction = { id:string; account_id:string; kind:string; amount_minor:num
 type Goal = { id:string; title:string; target_minor:number; saved_minor:number; currency:string; monthly_contribution_minor:number; target_date:string|null };
 type Budget = { id:string; name:string; category:string; amount_minor:number; currency:string; period:string; starts_on:string };
 type Snapshot = { accounts:Account[]; transactions:Transaction[]; goals:Goal[]; budgets:Budget[] };
-type Queued = { path:string; body:Record<string,unknown> };
 const blank = { name:"",kind:"bank" as Account["kind"],currency:"NGN",opening:"" };
 const money = (minor:number,currency:string) => new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/100);
 const uid = () => crypto.randomUUID();
@@ -26,32 +26,13 @@ async function load():Promise<Snapshot> {
     return cached;
   }
 }
-async function saveOffline(path:string, body:Record<string,unknown>) {
-  const queue = await getMeta<Queued[]>("finance-outbox") ?? [];
-  queue.push({path,body});
-  await setMeta("finance-outbox",queue);
-  const snapshot = await getMeta<Snapshot>("finance-snapshot") ?? {accounts:[],transactions:[],goals:[],budgets:[]};
-  if (path.endsWith("/accounts")) snapshot.accounts.unshift({...body,balance_minor:body.opening_balance_minor} as Account);
-  if (path.endsWith("/transactions")) snapshot.transactions.unshift(body as Transaction);
-  if (path.endsWith("/goals")) snapshot.goals.unshift(body as Goal);
-  if (path.endsWith("/budgets")) snapshot.budgets.unshift(body as Budget);
-  await setMeta("finance-snapshot",snapshot);
-}
 async function send(path:string, body:Record<string,unknown>) {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return saveOffline(path,body);
+  if (typeof navigator !== "undefined" && !navigator.onLine) return queueFinanceWrite(path,body);
   try { await api(path,{method:"POST",body}); }
   catch (error) {
-    if (error instanceof TypeError || (error instanceof Error && error.name === "NetworkError")) return saveOffline(path,body);
+    if (error instanceof NetworkError) return queueFinanceWrite(path,body);
     throw error;
   }
-}
-async function syncQueued() {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return;
-  const queue = await getMeta<Queued[]>("finance-outbox") ?? [];
-  const sent:Queued[] = [];
-  for (const item of queue) { await api(item.path,{method:"POST",body:item.body}); sent.push(item); }
-  await setMeta("finance-outbox",queue.slice(sent.length));
-  if (sent.length) await setMeta("finance-snapshot",await api<Snapshot>("/finance"));
 }
 
 export default function FinancePage() {
@@ -63,8 +44,8 @@ export default function FinancePage() {
   const [budget,setBudget]=useState({name:"",category:"general",amount:"",period:"monthly" as "weekly"|"monthly"|"yearly"});
   const query=useQuery({queryKey:["finance"],queryFn:load,refetchOnWindowFocus:true});
   const data=query.data ?? {accounts:[],transactions:[],goals:[],budgets:[]};
-  const queued=useQuery({queryKey:["finance-outbox-count"],queryFn:async()=>(await getMeta<Queued[]>("finance-outbox")??[]).length,refetchInterval:5000});
-  useEffect(()=>{const online=()=>{void syncQueued().then(()=>{void qc.invalidateQueries({queryKey:["finance"]});void qc.invalidateQueries({queryKey:["finance-outbox-count"]});}).catch(()=>{});};window.addEventListener("online",online);return()=>window.removeEventListener("online",online);},[qc]);
+  const queued=useQuery({queryKey:["finance-outbox-count"],queryFn:async()=>(await getMeta<Array<unknown>>("finance-outbox")??[]).length,refetchInterval:5000});
+  useEffect(()=>{const online=()=>{void flushFinanceOutbox().then(()=>{void qc.invalidateQueries({queryKey:["finance"]});void qc.invalidateQueries({queryKey:["finance-outbox-count"]});}).catch(()=>{});};window.addEventListener("online",online);return()=>window.removeEventListener("online",online);},[qc]);
   const create=useMutation({mutationFn:({path,body}:{path:string;body:Record<string,unknown>})=>send(path,body),onSuccess:()=>{void qc.invalidateQueries({queryKey:["finance"]});void qc.invalidateQueries({queryKey:["finance-outbox-count"]});toast("Saved");},onError:e=>toast(errorMessage(e,"Could not save"),"error")});
   const accountCount=data.accounts.length;
   const createAccount=()=>{if(!account.name.trim())return;create.mutate({path:"/finance/accounts",body:{id:uid(),name:account.name,kind:account.kind,currency:account.currency,opening_balance_minor:Math.round(Number(account.opening||0)*100)}});setAccount(blank);};
