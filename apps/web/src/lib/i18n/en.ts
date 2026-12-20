@@ -34,6 +34,7 @@ export const en = {
   "nav.memory": "Memory",
   "nav.tasks": "Tasks",
   "nav.projects": "Projects",
+  "nav.bucketList": "Bucket List",
   "nav.notes": "Notes",
   "nav.automations": "Automations",
   "nav.automationsShort": "Schedules",

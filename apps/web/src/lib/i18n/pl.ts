@@ -34,6 +34,7 @@ export const pl = {
   "nav.events": "Zdarzenia",
   "nav.reports": "Raporty",
   "nav.planner": "Planer",
+  "nav.bucketList": "Lista celów",
   "nav.projects": "Projekty",
   "nav.settings": "Ustawienia",
   "nav.lock": "Zablokuj",

@@ -687,6 +687,29 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS tal_plan_feedback_task_time ON tal_plan_feedback(task_id, created_at)`,
     ],
   },
+  {
+    version: 21,
+    name: "personal bucket list",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_bucket_items (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        action TEXT NOT NULL CHECK (action IN ('buy','do','sell','learn','visit','build','custom')),
+        custom_action TEXT,
+        next_step TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'not_started' CHECK (status IN ('not_started','in_progress','completed','dropped','converted')),
+        target_date TEXT,
+        estimated_cost REAL,
+        currency TEXT NOT NULL DEFAULT 'NGN',
+        notes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        completed_at TEXT,
+        converted_task_id TEXT REFERENCES tal_tasks(id) ON DELETE SET NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_bucket_items_status ON tal_bucket_items(status, updated_at)`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
