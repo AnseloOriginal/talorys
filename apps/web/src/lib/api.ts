@@ -141,6 +141,15 @@ export async function flushOutbox(): Promise<void> {
   try {
     for (;;) {
       flushRequested = false;
+      const bucketQueue = await getMeta<{ item: Record<string, unknown>; payload: Record<string, unknown> }[]>("bucket-list-outbox") ?? [];
+      for (const queued of bucketQueue) {
+        const created = await request<{ item: Record<string, unknown> }>("/bucket-list", { method: "POST", body: queued.payload });
+        const cached = await getMeta<{ items?: Record<string, unknown>[] }>("bucket-list-cache");
+        const serverItems = cached?.items ?? [];
+        await cacheApiResponse("/bucket-list", { items: [created.item, ...serverItems.filter((item) => item.id !== created.item.id)] });
+        const remaining = (await getMeta<typeof bucketQueue>("bucket-list-outbox") ?? []).filter((entry) => entry.item.id !== queued.item.id);
+        await setMeta("bucket-list-outbox", remaining);
+      }
       const records = await pendingMutations();
       for (const record of records) {
         const response = await request<{ results: { mutation_id: string }[] }>("/sync", {
@@ -198,6 +207,9 @@ function isValidOfflineSession(session: OfflineSession | undefined): session is 
 /** JSON API call with a persistent read cache and an offline write queue for core work data. */
 export async function api<T>(path: string, init: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const method = init.method ?? "GET";
+  if (method === "GET" && path === "/bucket-list" && localStoreAvailable() && !isOffline()) {
+    try { await flushOutbox(); } catch (error) { if (!(error instanceof NetworkError)) throw error; }
+  }
   if (method !== "GET" && localStoreAvailable()) {
     const local = await localMutation(path, method, init.body);
     if (local.handled) {
