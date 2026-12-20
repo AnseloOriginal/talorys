@@ -23,7 +23,14 @@ export async function queueFinanceWrite(path: string, body: Record<string, unkno
   if (path.endsWith("/accounts") && !snapshot.accounts.some((item) => item.id === id)) {
     snapshot.accounts.unshift({ ...body, balance_minor: Number(body.opening_balance_minor ?? 0) } as FinanceLocalSnapshot["accounts"][number]);
   }
-  if (path.endsWith("/transactions") && !snapshot.transactions.some((item) => item.id === id)) snapshot.transactions.unshift(body as FinanceLocalSnapshot["transactions"][number]);
+  if (path.endsWith("/transactions") && !snapshot.transactions.some((item) => item.id === id)) {
+    snapshot.transactions.unshift(body as FinanceLocalSnapshot["transactions"][number]);
+    const account = snapshot.accounts.find((item) => item.id === body.account_id);
+    if (account) {
+      const amount = Number(body.amount_minor ?? 0);
+      account.balance_minor += body.kind === "income" || body.kind === "deposit" ? amount : -amount;
+    }
+  }
   if (path.endsWith("/goals") && !snapshot.goals.some((item) => item.id === id)) snapshot.goals.unshift(body as FinanceLocalSnapshot["goals"][number]);
   if (path.endsWith("/budgets") && !snapshot.budgets.some((item) => item.id === id)) snapshot.budgets.unshift(body as FinanceLocalSnapshot["budgets"][number]);
   await setMeta("finance-snapshot", snapshot);
