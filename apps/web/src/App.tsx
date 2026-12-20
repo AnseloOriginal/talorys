@@ -15,6 +15,7 @@ const MemoryPage = lazy(() => import("./pages/MemoryPage"));
 const TasksPage = lazy(() => import("./pages/TasksPage"));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
 const BucketListPage = lazy(() => import("./pages/BucketListPage"));
+const FinancePage = lazy(() => import("./pages/FinancePage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
 const AutomationsPage = lazy(() => import("./pages/AutomationsPage"));
 const EventsPage = lazy(() => import("./pages/EventsPage"));
@@ -55,6 +56,7 @@ export function App() {
           <Route path="tasks" element={<Lazy><TasksPage /></Lazy>} />
           <Route path="projects/:projectId?" element={<Lazy><ProjectsPage /></Lazy>} />
           <Route path="bucket-list" element={<Lazy><BucketListPage /></Lazy>} />
+          <Route path="finance" element={<Lazy><FinancePage /></Lazy>} />
           <Route path="notes/:noteId?" element={<Lazy><NotesPage /></Lazy>} />
           <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
           <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
