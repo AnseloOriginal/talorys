@@ -1,5 +1,5 @@
 import { type Database, now } from "../database";
-import { NotFoundError } from "../../api/errors";
+import { NotFoundError, ValidationError } from "../../api/errors";
 
 export type FinanceAccount = {
   id: string; name: string; kind: "cash" | "bank" | "wallet" | "other";
@@ -54,7 +54,7 @@ export class FinanceRepository {
     if (existing) return existing;
     const account = this.db.one<FinanceAccount>("SELECT * FROM tal_finance_accounts WHERE id = ?", input.account_id);
     if (!account) throw new NotFoundError("Finance account not found");
-    if (account.currency !== input.currency.toUpperCase()) throw new Error("Transaction currency must match the account currency.");
+    if (account.currency !== input.currency.toUpperCase()) throw new ValidationError("Transaction currency must match the account currency.");
     const ts = now();
     this.db.run(`INSERT INTO tal_finance_transactions
       (id,account_id,kind,amount_minor,currency,description,category,occurred_at,created_at)
