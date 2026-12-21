@@ -21,7 +21,7 @@ export async function queueFinanceWrite(path: string, body: Record<string, unkno
     queue.push({ path, body });
     await setMeta("finance-outbox", queue);
   }
-  const snapshot = await getMeta<FinanceLocalSnapshot>("finance-snapshot") ?? emptySnapshot();
+  const snapshot = { ...emptySnapshot(), ...(await getMeta<FinanceLocalSnapshot>("finance-snapshot") ?? {}) };
   const id = String(body.id);
   if (path.endsWith("/accounts") && !snapshot.accounts.some((item) => item.id === id)) {
     snapshot.accounts.unshift({ ...body, balance_minor: Number(body.opening_balance_minor ?? 0) } as FinanceLocalSnapshot["accounts"][number]);
