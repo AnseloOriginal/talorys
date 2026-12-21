@@ -38,6 +38,7 @@ export const zhCN = {
   "nav.finance": "财务",
   "nav.bucketList": "愿望清单",
   "nav.projects": "项目",
+  "nav.more": "更多",
   "nav.settings": "设置",
   "nav.lock": "锁定",
 
@@ -570,6 +571,7 @@ export const zhCN = {
   "errors.actionExpired": "此请求已过期，请重新询问以获取新的请求。",
   "errors.actionAlreadyHandled": "此操作已处理。",
   "errors.nothingToRetry": "没有可重试的内容。",
+  "errors.retryWouldRepeat": "此回复已做出更改，重试可能会重复操作。请发送新消息。",
   "errors.importedMessageNotRetryable": "从备份恢复的消息无法重试，请发送新消息。",
   "errors.backupVersionUnsupported": "此备份由更新版本的 Talorys 创建（格式 v{version}）。请先更新 Talorys。",
   "errors.planAlreadyConfirmed": "此计划已确认。",

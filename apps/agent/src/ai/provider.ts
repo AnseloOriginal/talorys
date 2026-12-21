@@ -71,6 +71,19 @@ export interface AIProvider {
   generateWithTools(req: ToolRequest): AsyncIterable<AgentEvent>;
 }
 
+export class ProviderRequestError extends Error {
+  readonly retryable: boolean;
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly providerId: string,
+  ) {
+    super(message);
+    this.name = "ProviderRequestError";
+    this.retryable = status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
+  }
+}
+
 /** Rough token estimate (≈4 chars/token) from text or an accumulated character count. */
 export function estimateTokens(text: string | number): number {
   return Math.ceil((typeof text === "number" ? text : text.length) / 4);
@@ -112,6 +125,7 @@ export function estimatedUsage(provider: Pick<AIProvider, "model" | "billable">,
  */
 export function classifyAiError(error: unknown): AppError {
   if (error instanceof AppError) return error;
+  if (error instanceof ProviderRequestError) return classifyProviderError(error);
   const message = errorMessage(error);
   const lower = message.toLowerCase();
   if (lower.includes("4006") || lower.includes("free allocation") || lower.includes("neurons")) {
@@ -131,6 +145,19 @@ export function classifyAiError(error: unknown): AppError {
   }
   console.error("Workers AI error", message);
   return new AppError("AI_UNAVAILABLE", "The AI model could not respond. Please try again.");
+}
+
+function classifyProviderError(error: ProviderRequestError): AppError {
+  const name = error.providerId === "groq" ? "Groq" : error.providerId === "gemini" ? "Gemini" : error.providerId;
+  const { status } = error;
+  const message =
+    status === 429 ? `${name} is rate limiting requests. Please try again in a moment.`
+    : status === 401 || status === 403 ? `${name} rejected the API key. Check it in Settings → AI.`
+    : status === 404 ? `${name} could not find the configured model. Choose another model in Settings → AI.`
+    : status === 0 ? `Could not reach ${name}. Please try again.`
+    : `${name} could not respond (HTTP ${status}). Please try again.`;
+  console.error("AI provider error", error.message);
+  return new AppError("AI_UNAVAILABLE", message);
 }
 
 function errorMessage(error: unknown): string {

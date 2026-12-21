@@ -61,6 +61,8 @@ export function translateErrorReason(reason: ApiErrorReason | string, i18n: Pick
       return i18n.t("errors.actionAlreadyHandled");
     case "NOTHING_TO_RETRY":
       return i18n.t("errors.nothingToRetry");
+    case "RETRY_WOULD_REPEAT_ACTIONS":
+      return i18n.t("errors.retryWouldRepeat");
     case "IMPORTED_MESSAGE_NOT_RETRYABLE":
       return i18n.t("errors.importedMessageNotRetryable");
     case "BACKUP_VERSION_UNSUPPORTED":

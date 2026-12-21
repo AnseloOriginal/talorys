@@ -90,7 +90,11 @@ chatRoutes.post("/chat", async (c) => {
     let conversationId: string | undefined = input.conversation_id;
     try {
       await writer.write(encoder.encode(`: stream open\n\n`));
-      const capability = chatCapabilityForMessage(input.message);
+      // A retry's text is a placeholder: route it by the message being answered again.
+      const original = input.retry && input.conversation_id
+        ? agent.services.conversations.messages(input.conversation_id, { limit: 200 }).findLast((m) => m.role === "user")?.content
+        : undefined;
+      const capability = chatCapabilityForMessage(original ?? input.message);
       const runner = await agent.runner(capability);
       for await (const event of runner.chat({
         conversationId: input.conversation_id,

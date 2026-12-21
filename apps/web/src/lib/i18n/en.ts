@@ -42,6 +42,7 @@ export const en = {
   "nav.events": "Events",
   "nav.reports": "Reports",
   "nav.planner": "Planner",
+  "nav.more": "More",
   "nav.settings": "Settings",
   "nav.lock": "Lock",
 
@@ -578,6 +579,7 @@ export const en = {
   "errors.actionExpired": "This request expired. Ask again to get a new one.",
   "errors.actionAlreadyHandled": "This action was already handled.",
   "errors.nothingToRetry": "Nothing to retry.",
+  "errors.retryWouldRepeat": "This reply already made changes, so retrying could repeat them. Send a new message instead.",
   "errors.importedMessageNotRetryable": "Messages restored from a backup can't be retried. Send a new message instead.",
   "errors.backupVersionUnsupported": "This backup was made by a newer Talorys (format v{version}). Update Talorys first.",
   "errors.planAlreadyConfirmed": "This plan was already confirmed.",

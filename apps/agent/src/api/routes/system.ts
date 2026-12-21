@@ -119,7 +119,8 @@ systemRoutes.post("/ai-providers/:provider/test", async (c) => {
     const result = await ai.generate({
       system: "You are testing an API connection. Reply with the exact word READY.",
       messages: [{ role: "user", content: "Reply READY." }],
-      maxOutputTokens: 12,
+      // Reasoning models spend output tokens before writing anything.
+      maxOutputTokens: 1024,
       temperature: 0,
       signal: AbortSignal.timeout(20_000),
     });

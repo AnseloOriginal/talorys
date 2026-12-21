@@ -38,6 +38,7 @@ export const ko = {
   "nav.finance": "금융",
   "nav.bucketList": "버킷 리스트",
   "nav.projects": "프로젝트",
+  "nav.more": "더보기",
   "nav.settings": "설정",
   "nav.lock": "잠금",
 
@@ -571,6 +572,7 @@ export const ko = {
   "errors.actionExpired": "이 요청이 만료되었습니다. 다시 요청해 새로 받으세요.",
   "errors.actionAlreadyHandled": "이 작업은 이미 처리되었습니다.",
   "errors.nothingToRetry": "다시 시도할 항목이 없습니다.",
+  "errors.retryWouldRepeat": "이 답변에서 이미 변경이 이루어져 다시 시도하면 중복될 수 있습니다. 대신 새 메시지를 보내세요.",
   "errors.importedMessageNotRetryable": "백업에서 복원한 메시지는 다시 시도할 수 없습니다. 대신 새 메시지를 보내세요.",
   "errors.backupVersionUnsupported": "이 백업은 더 최신 버전의 Talorys(형식 v{version})에서 만들어졌습니다. 먼저 Talorys를 업데이트하세요.",
   "errors.planAlreadyConfirmed": "이 계획은 이미 확정되었습니다.",

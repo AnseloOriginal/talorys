@@ -189,14 +189,14 @@ export function AIProvidersCard({ settings }: { settings: Settings }) {
           label="Groq"
           configured={status.data?.credentials.groq.configured ?? false}
           placeholder="Paste Groq API key"
-          testModelPlaceholder="e.g. llama-3.3-70b-versatile"
+          testModelPlaceholder="e.g. openai/gpt-oss-120b"
         />
         <ProviderCredential
           provider="gemini"
           label="Google Gemini"
           configured={status.data?.credentials.gemini.configured ?? false}
           placeholder="Paste Gemini API key"
-          testModelPlaceholder="e.g. gemini-2.5-flash"
+          testModelPlaceholder="e.g. gemini-3.5-flash-lite"
         />
       </div>
       <div className="border-t border-border px-5 py-3">

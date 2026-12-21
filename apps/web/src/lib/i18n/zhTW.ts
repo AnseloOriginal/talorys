@@ -38,6 +38,7 @@ export const zhTW = {
   "nav.finance": "財務",
   "nav.bucketList": "願望清單",
   "nav.projects": "專案",
+  "nav.more": "更多",
   "nav.settings": "設定",
   "nav.lock": "鎖定",
 
@@ -570,6 +571,7 @@ export const zhTW = {
   "errors.actionExpired": "此請求已過期，請重新詢問以取得新的請求。",
   "errors.actionAlreadyHandled": "此操作已經處理過了。",
   "errors.nothingToRetry": "沒有可重試的項目。",
+  "errors.retryWouldRepeat": "此回覆已做出變更，重試可能會重複操作。請改為傳送新訊息。",
   "errors.importedMessageNotRetryable": "從備份還原的訊息無法重試，請改為傳送新訊息。",
   "errors.backupVersionUnsupported": "此備份是由較新版本的 Talorys 所建立（格式 v{version}）。請先更新 Talorys。",
   "errors.planAlreadyConfirmed": "此計畫已確認。",

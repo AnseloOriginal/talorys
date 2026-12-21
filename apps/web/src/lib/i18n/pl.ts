@@ -37,6 +37,7 @@ export const pl = {
   "nav.finance": "Finanse",
   "nav.bucketList": "Lista celów",
   "nav.projects": "Projekty",
+  "nav.more": "Więcej",
   "nav.settings": "Ustawienia",
   "nav.lock": "Zablokuj",
 
@@ -630,6 +631,7 @@ export const pl = {
   "errors.actionExpired": "To żądanie wygasło. Poproś ponownie, aby uzyskać nowe.",
   "errors.actionAlreadyHandled": "Ta akcja została już obsłużona.",
   "errors.nothingToRetry": "Nie ma nic do ponowienia.",
+  "errors.retryWouldRepeat": "Ta odpowiedź wprowadziła już zmiany, więc ponowienie mogłoby je powtórzyć. Zamiast tego wyślij nową wiadomość.",
   "errors.importedMessageNotRetryable": "Wiadomości przywróconych z kopii zapasowej nie można ponawiać. Zamiast tego wyślij nową wiadomość.",
   "errors.backupVersionUnsupported": "Ta kopia zapasowa została utworzona przez nowszą wersję Talorys (format v{version}). Najpierw zaktualizuj Talorys.",
   "errors.planAlreadyConfirmed": "Ten plan został już potwierdzony.",

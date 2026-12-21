@@ -1,6 +1,6 @@
 import { AppError } from "../api/errors";
 import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "./provider";
-import { ProviderRequestError } from "./openai-compatible";
+import { ProviderRequestError } from "./provider";
 
 function retryable(error: unknown): boolean {
   if (error instanceof ProviderRequestError) return error.retryable;
@@ -9,6 +9,11 @@ function retryable(error: unknown): boolean {
     return ["busy", "capacity", "429", "rate limit", "too many", "timeout", "temporarily", "network"].some((part) => message.includes(part));
   }
   return error instanceof TypeError;
+}
+
+/** Retrying this provider is pointless until tomorrow, but another one can still answer. */
+function quotaExhausted(error: unknown): boolean {
+  return error instanceof AppError && error.code === "AI_QUOTA_EXHAUSTED";
 }
 
 function delay(ms: number): Promise<void> {
@@ -43,6 +48,7 @@ export class ResilientAIProvider implements AIProvider {
           return await operation(provider);
         } catch (error) {
           lastError = error;
+          if (quotaExhausted(error) && providerIndex < this.providers.length - 1) break;
           if (!retryable(error)) throw error;
           if (attempt < this.retries) {
             const exponential = Math.min(15_000, this.retryDelayMs * 2 ** attempt);
@@ -80,6 +86,7 @@ export class ResilientAIProvider implements AIProvider {
           return;
         } catch (error) {
           lastError = error;
+          if (!visible && quotaExhausted(error) && providerIndex < this.providers.length - 1) break;
           if (visible || !retryable(error)) throw error;
           if (attempt < this.retries) {
             const exponential = Math.min(15_000, this.retryDelayMs * 2 ** attempt);

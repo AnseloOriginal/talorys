@@ -146,7 +146,8 @@ export class ActivityIntelligenceService {
       result = await provider.generate({
         system,
         messages: [{ role: "user", content: input }],
-        maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 3500),
+        // Not tied to the chat reply limit (default 1024), which cuts 20 JSON records off mid-object.
+        maxOutputTokens: 3500,
         temperature: 0.1,
         responseFormat: "json_object",
       });

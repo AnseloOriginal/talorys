@@ -64,6 +64,11 @@ export class SettingsService {
     const parsedPatch = settingsUpdateSchema.safeParse(patch);
     if (!parsedPatch.success) throw ValidationError.fromZod(parsedPatch.error);
     const current = this.get();
+    // The general Workers AI model also drives every route that was still following it.
+    // Routes given their own model or provider keep it.
+    const { model } = parsedPatch.data;
+    const followsGeneralModel = (route: Settings["aiRouting"]["chat"]) =>
+      route.provider === "workers-ai" && (route.model === current.model || route.model === DEFAULT_MODEL);
     const next = {
       ...current,
       ...stripUndefined(parsedPatch.data),
@@ -74,7 +79,11 @@ export class SettingsService {
       weeklyReport: { ...current.weeklyReport, ...stripUndefined(parsedPatch.data.weeklyReport ?? {}) },
       aiRouting: Object.fromEntries(AI_CAPABILITIES.map((capability) => [
         capability,
-        { ...current.aiRouting[capability], ...stripUndefined(parsedPatch.data.aiRouting?.[capability] ?? {}) },
+        {
+          ...current.aiRouting[capability],
+          ...(model && model !== current.model && followsGeneralModel(current.aiRouting[capability]) ? { model } : {}),
+          ...stripUndefined(parsedPatch.data.aiRouting?.[capability] ?? {}),
+        },
       ])),
     };
     const parsed = settingsSchema.safeParse(next);

@@ -1,22 +1,11 @@
 import { z } from "zod";
 import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "./provider";
-import { estimateTokens, modelUsage, tokenCount, tokens } from "./provider";
+import { estimateTokens, modelUsage, ProviderRequestError, tokenCount, tokens } from "./provider";
 
-export class ProviderRequestError extends Error {
-  readonly retryable: boolean;
-  constructor(
-    message: string,
-    readonly status: number,
-    readonly providerId: string,
-  ) {
-    super(message);
-    this.name = "ProviderRequestError";
-    this.retryable = status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
-  }
-}
+export { ProviderRequestError };
 
 type OpenAIMessage = Record<string, unknown>;
-type ToolCallDraft = { index: number; id: string; name: string; arguments: string };
+type ToolCallDraft = { index: number; id: string; name: string; arguments: string; extraContent?: unknown };
 
 function usageFrom(
   model: string,
@@ -36,6 +25,8 @@ function usageFrom(
 }
 
 function errorText(value: unknown, fallback: string): string {
+  // Gemini wraps HTTP error bodies in an array.
+  if (Array.isArray(value)) return errorText(value[0], fallback);
   if (value && typeof value === "object") {
     const row = value as { error?: { message?: unknown }; message?: unknown };
     if (typeof row.error?.message === "string") return row.error.message.slice(0, 1000);
@@ -236,14 +227,21 @@ export class OpenAICompatibleProvider implements AIProvider {
               tool_calls?: Array<{
                 index?: number;
                 id?: string;
+                extra_content?: unknown;
                 function?: { name?: string; arguments?: string };
               }>;
             };
           }>;
           usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+          error?: { message?: unknown; code?: unknown };
         };
         try { event = JSON.parse(frame) as typeof event; }
         catch { continue; }
+        // A provider can fail after answering 200, by sending an error frame.
+        if (event.error) {
+          const code = typeof event.error.code === "number" ? event.error.code : 502;
+          throw new ProviderRequestError(`${this.id} stream failed: ${errorText(event, "unknown error")}`, code, this.id);
+        }
         usageInput = event.usage?.prompt_tokens ?? usageInput;
         usageOutput = event.usage?.completion_tokens ?? usageOutput;
         const delta = event.choices?.[0]?.delta;
@@ -253,9 +251,12 @@ export class OpenAICompatibleProvider implements AIProvider {
           yield { type: "text", delta: delta.content };
         }
         for (const part of delta?.tool_calls ?? []) {
-          const index = part.index ?? 0;
+          // Some gateways omit `index`: a new id then means a new call.
+          const index = part.index
+            ?? (part.id ? [...calls.values()].find((c) => c.id === part.id)?.index ?? calls.size : Math.max(0, calls.size - 1));
           const draft = calls.get(index) ?? { index, id: "", name: "", arguments: "" };
-          if (part.id) draft.id += part.id;
+          if (part.id) draft.id ||= part.id;
+          if (part.extra_content !== undefined) draft.extraContent = part.extra_content;
           if (part.function?.name) draft.name += part.function.name;
           if (part.function?.arguments) draft.arguments += part.function.arguments;
           calls.set(index, draft);
@@ -273,6 +274,9 @@ export class OpenAICompatibleProvider implements AIProvider {
 
       if (!orderedCalls.length) break;
 
+      // The assistant call and its tool result must carry the same id.
+      for (const call of orderedCalls) call.id ||= `${this.id}_${step}_${call.index}`;
+
       messages.push({
         role: "assistant",
         content: assistantText || null,
@@ -280,11 +284,13 @@ export class OpenAICompatibleProvider implements AIProvider {
           id: call.id,
           type: "function",
           function: { name: call.name, arguments: call.arguments },
+          // Gemini's thought signature lives here and must be sent back unchanged.
+          ...(call.extraContent !== undefined ? { extra_content: call.extraContent } : {}),
         })),
       });
 
       for (const call of orderedCalls) {
-        const id = call.id || `${this.id}_${step}_${call.index}`;
+        const { id } = call;
         let input: unknown;
         try { input = JSON.parse(call.arguments || "{}"); }
         catch {

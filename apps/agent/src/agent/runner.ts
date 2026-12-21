@@ -71,6 +71,13 @@ function approvalNote(a: PendingAction): string {
   return `[${a.summary}: ${APPROVAL_OUTCOME[a.status]}${failure}]${result}`;
 }
 
+/** Tells the model what an unfinished reply already did, so it doesn't do it twice. */
+function withInterruptedActions(m: ChatMessage): ChatMessage {
+  if (m.role !== "assistant" || m.status === "complete") return m;
+  const done = m.tools.filter((t) => t.status === "success").map((t) => t.label).join("; ");
+  return { ...m, content: `${m.content}\n\n[This reply was interrupted. Already done: ${done}]`.trim() };
+}
+
 /** Lets the model see what happened to actions and plans it proposed in earlier turns. */
 function withApprovalOutcomes(m: ChatMessage): ChatMessage {
   const notes = m.tools.flatMap((t) => [
@@ -111,7 +118,14 @@ export class AgentRunner {
     if (input.retry && conversation) {
       // Drop the failed assistant reply and answer the last owner message again.
       const last = s.conversations.lastMessage(conversation.id);
-      if (last?.role === "assistant" && last.status !== "complete") s.conversations.deleteMessage(last.id);
+      if (last?.role === "assistant" && last.status !== "complete") {
+        // Running the turn again would repeat whatever the failed reply already changed.
+        const changed = last.tools.some((t) => t.status === "success" && ALL_TOOLS.some((d) => d.name === t.name && d.permission !== "read"));
+        if (changed) {
+          throw new AppError("CONFLICT", "This reply already made changes, so retrying could repeat them. Send a new message instead.", undefined, undefined, "RETRY_WOULD_REPEAT_ACTIONS");
+        }
+        s.conversations.deleteMessage(last.id);
+      }
       const prev = s.conversations.lastMessage(conversation.id);
       if (prev?.role !== "user") throw new AppError("CONFLICT", "Nothing to retry.", undefined, undefined, "NOTHING_TO_RETRY");
       // Restored backup content is data, never live owner input.
@@ -161,7 +175,8 @@ export class AgentRunner {
       const items = this.ext?.selectItems ? await this.ext.selectItems(userMessage.content) : undefined;
       const history = s.taskPlans
         .withCurrentState(s.pendingActions.withCurrentStatus(s.conversations.messages(conversation.id, { limit: 200 })))
-        .filter((m) => m.role === "user" || m.status === "complete")
+        .filter((m) => m.role === "user" || m.status === "complete" || m.tools.some((t) => t.status === "success"))
+        .map(withInterruptedActions)
         .map(withApprovalOutcomes);
       let summary = conversation.summary;
       let summaryUpto = conversation.summary_upto;
