@@ -42,6 +42,17 @@ describe("offline finance queue", () => {
     expect((state.meta.get("finance-snapshot") as { goals: unknown[] }).goals).toHaveLength(1);
   });
 
+  it("queues planning categories, allocations, and recurring items offline", async () => {
+    await queueFinanceWrite("/finance/categories",{id:"category-1",name:"Rent",currency:"NGN"});
+    await queueFinanceWrite("/finance/allocations",{id:"allocation-1",category_id:"category-1",month:"2026-12",amount_minor:50000,currency:"NGN"});
+    await queueFinanceWrite("/finance/planned",{id:"planned-1",kind:"expense",amount_minor:10000,currency:"NGN",due_date:"2026-12-31",frequency:"monthly"});
+    const snapshot=state.meta.get("finance-snapshot") as {categories:unknown[];allocations:{amount_minor:number}[];planned_transactions:unknown[]};
+    expect(snapshot.categories).toHaveLength(1);
+    expect(snapshot.allocations[0]?.amount_minor).toBe(50000);
+    expect(snapshot.planned_transactions).toHaveLength(1);
+    expect(state.meta.get("finance-outbox")).toHaveLength(3);
+  });
+
   it("removes each acknowledged write immediately and retains the rest after a failed sync", async () => {
     await queueFinanceWrite("/finance/accounts", { id: "account-1", name: "Cash", opening_balance_minor: 0 });
     await queueFinanceWrite("/finance/goals", { id: "goal-1", title: "Laptop", target_minor: 100000 });
