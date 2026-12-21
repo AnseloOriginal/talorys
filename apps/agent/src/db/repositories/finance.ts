@@ -178,7 +178,7 @@ export class FinanceRepository {
       const remaining=Math.max(0,goal.target_minor-goal.saved_minor);
       const months=remaining===0?0:contribution>0?Math.ceil(remaining/contribution):null;
       const completion=months===null?null:new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth()+months,1)).toISOString().slice(0,10);
-      return {id:goal.id,title:goal.title,target_minor:goal.target_minor,saved_minor:goal.saved_minor,monthly_contribution_minor:contribution,months_to_complete:months,projected_completion_date:completion};
+      return {id:goal.id,title:goal.title,currency:goal.currency,target_minor:goal.target_minor,saved_minor:goal.saved_minor,monthly_contribution_minor:contribution,months_to_complete:months,projected_completion_date:completion};
     });
     return {currency,months:options.months,starting_balance_minor:accountRows.reduce((sum,row)=>sum+row.balance_minor,0),points,goals:goalProjections,assumptions:{planned_transactions_only:true,scenario_income_delta_minor:options.incomeDeltaMinor,scenario_expense_delta_minor:options.expenseDeltaMinor,scenario_goal_contribution_minor:options.goalContributionMinor}};
   }
