@@ -31,8 +31,10 @@ jobs:
       - run: npm run test:pack
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      # Manual runs only: it deploys a real Worker (and deletes it afterwards).
       # Skips itself when the secrets are not configured.
       - name: Real-account smoke test
+        if: github.event_name == 'workflow_dispatch'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

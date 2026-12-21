@@ -42,6 +42,8 @@ jobs:
           workingDirectory: apps/agent
           command: deploy --config wrangler.standalone.jsonc
 
+      # A secret that is not set in GitHub is skipped, so the Worker keeps its current value.
+      # Never change a *_CREDENTIAL_KEY once set: saved credentials would become unreadable.
       - name: Set production Worker secrets
         working-directory: apps/agent
         env:
@@ -49,8 +51,16 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OWNER_PASSWORD: ${{ secrets.TALORYS_OWNER_PASSWORD }}
           SESSION_SECRET: ${{ secrets.TALORYS_SESSION_SECRET }}
+          AI_PROVIDER_CREDENTIAL_KEY: ${{ secrets.TALORYS_AI_PROVIDER_CREDENTIAL_KEY }}
+          MCP_CREDENTIAL_KEY: ${{ secrets.TALORYS_MCP_CREDENTIAL_KEY }}
+          EVENT_CREDENTIAL_KEY: ${{ secrets.TALORYS_EVENT_CREDENTIAL_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.TALORYS_VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.TALORYS_VAPID_PRIVATE_KEY }}
         shell: bash
         run: |
           set +x
-          printf '%s' "$OWNER_PASSWORD" | npx --yes wrangler@4.171.0 secret put OWNER_PASSWORD --config wrangler.standalone.jsonc
-          printf '%s' "$SESSION_SECRET" | npx --yes wrangler@4.171.0 secret put SESSION_SECRET --config wrangler.standalone.jsonc
+          for name in OWNER_PASSWORD SESSION_SECRET AI_PROVIDER_CREDENTIAL_KEY MCP_CREDENTIAL_KEY EVENT_CREDENTIAL_KEY VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY; do
+            if [ -n "${!name}" ]; then
+              printf '%s' "${!name}" | npx --yes wrangler@4.171.0 secret put "$name" --config wrangler.standalone.jsonc
+            fi
+          done
