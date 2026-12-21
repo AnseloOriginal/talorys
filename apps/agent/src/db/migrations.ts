@@ -744,6 +744,34 @@ export const MIGRATIONS: Migration[] = [
         mutation_id TEXT PRIMARY KEY, result_json TEXT NOT NULL, created_at TEXT NOT NULL
       )`,
     ],
+  },,
+  {
+    version: 23,
+    name: "finance zero-based planning and forecasts",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_finance_categories (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, currency TEXT NOT NULL DEFAULT 'NGN',
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(name, currency)
+      )`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_allocations (
+        id TEXT PRIMARY KEY, category_id TEXT NOT NULL REFERENCES tal_finance_categories(id) ON DELETE CASCADE,
+        month TEXT NOT NULL, amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+        currency TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE(category_id, month, currency)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_finance_allocations_month ON tal_finance_allocations(month, currency)`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_planned_transactions (
+        id TEXT PRIMARY KEY, account_id TEXT REFERENCES tal_finance_accounts(id) ON DELETE SET NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('income','expense','deposit','withdrawal')),
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0), currency TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'other',
+        due_date TEXT NOT NULL, frequency TEXT NOT NULL DEFAULT 'once' CHECK (frequency IN ('once','weekly','monthly','yearly')),
+        end_date TEXT, enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_finance_planned_due ON tal_finance_planned_transactions(enabled, due_date)`,
+    ],
   },
 ];
 
