@@ -47,6 +47,26 @@ describe("finance workspace", () => {
     expect(invalid.status).toBe(400);
   });
 
+  it("supports category assignments, planned recurring items, and deterministic forecasts", async () => {
+    const c = await loggedIn();
+    const categoryId = crypto.randomUUID();
+    await c.json("/api/finance/categories", { method:"POST", body:{id:categoryId,name:"Rent",currency:"NGN"} });
+    await c.json("/api/finance/allocations", { method:"POST", body:{id:crypto.randomUUID(),category_id:categoryId,month:new Date().toISOString().slice(0,7),amount_minor:500000,currency:"NGN"} });
+    const accountId=crypto.randomUUID();
+    await c.json("/api/finance/accounts", {method:"POST",body:{id:accountId,name:"Current",kind:"bank",currency:"NGN",opening_balance_minor:2000000}});
+    await c.json("/api/finance/planned", {method:"POST",body:{id:crypto.randomUUID(),account_id:accountId,kind:"income",amount_minor:300000,currency:"NGN",description:"Salary",category:"work",due_date:new Date().toISOString().slice(0,10),frequency:"monthly",end_date:null}});
+    const snapshot=await c.json("/api/finance");
+    expect(snapshot.categories).toHaveLength(1);
+    expect(snapshot.allocations).toHaveLength(1);
+    expect(snapshot.planned_transactions).toHaveLength(1);
+    const forecast=await c.json("/api/finance/forecast?currency=NGN&months=3");
+    expect(forecast.points).toHaveLength(3);
+    expect(forecast.points[0].income_minor).toBe(300000);
+    expect(forecast.points[0].closing_minor).toBeGreaterThan(forecast.starting_balance_minor);
+    const scenario=await c.json("/api/finance/forecast?currency=NGN&months=3&income_delta_minor=100000");
+    expect(scenario.points[0].closing_minor).toBe(forecast.points[0].closing_minor+100000);
+  });
+
   it("does not expose financial data without a session", async () => {
     const response = await client().call("/api/finance");
     expect(response.status).toBe(401);
