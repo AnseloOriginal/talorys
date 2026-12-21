@@ -18,6 +18,7 @@ import { eventIngestRoutes, eventRoutes } from "./routes/events";
 import { syncRoutes } from "./routes/sync";
 import { productivityRoutes } from "./routes/productivity";
 import { bucketListRoutes } from "./routes/bucket-list";
+import { financeRoutes } from "./routes/finance";
 import { availabilityRoutes } from "./routes/availability";
 import { plannerRoutes } from "./routes/planner";
 
@@ -58,6 +59,7 @@ export function createApi() {
   app.route("/", chatRoutes);
   app.route("/", dataRoutes);
   app.route("/", bucketListRoutes);
+  app.route("/", financeRoutes);
   app.route("/", syncRoutes);
   app.route("/", productivityRoutes);
   app.route("/", availabilityRoutes);

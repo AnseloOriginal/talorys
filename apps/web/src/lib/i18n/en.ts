@@ -35,6 +35,7 @@ export const en = {
   "nav.tasks": "Tasks",
   "nav.projects": "Projects",
   "nav.bucketList": "Bucket List",
+  "nav.finance": "Finance",
   "nav.notes": "Notes",
   "nav.automations": "Automations",
   "nav.automationsShort": "Schedules",

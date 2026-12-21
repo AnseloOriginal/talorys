@@ -710,6 +710,41 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS tal_bucket_items_status ON tal_bucket_items(status, updated_at)`,
     ],
   },
+  {
+    version: 22,
+    name: "personal finance workspace",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_finance_accounts (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('cash','bank','wallet','other')),
+        currency TEXT NOT NULL DEFAULT 'NGN', opening_balance_minor INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_transactions (
+        id TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES tal_finance_accounts(id) ON DELETE RESTRICT,
+        kind TEXT NOT NULL CHECK (kind IN ('income','expense','deposit','withdrawal','transfer')),
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0), currency TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT 'other',
+        occurred_at TEXT NOT NULL, created_at TEXT NOT NULL, reversed_by TEXT
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_finance_transactions_date ON tal_finance_transactions(occurred_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_goals (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, target_minor INTEGER NOT NULL CHECK (target_minor > 0),
+        currency TEXT NOT NULL DEFAULT 'NGN', saved_minor INTEGER NOT NULL DEFAULT 0 CHECK (saved_minor >= 0),
+        monthly_contribution_minor INTEGER NOT NULL DEFAULT 0 CHECK (monthly_contribution_minor >= 0),
+        target_date TEXT, linked_bucket_item_id TEXT REFERENCES tal_bucket_items(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_budgets (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT NOT NULL DEFAULT 'general',
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0), currency TEXT NOT NULL DEFAULT 'NGN',
+        period TEXT NOT NULL CHECK (period IN ('weekly','monthly','yearly')), starts_on TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`,
+      `CREATE TABLE IF NOT EXISTS tal_finance_mutations (
+        mutation_id TEXT PRIMARY KEY, result_json TEXT NOT NULL, created_at TEXT NOT NULL
+      )`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
