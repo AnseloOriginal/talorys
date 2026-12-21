@@ -317,7 +317,7 @@ test.describe("Talorys owner experience", () => {
     await login(page);
     await page.getByRole("link", { name: "Settings" }).first().click();
     await page.getByRole("tab", { name: "AI" }).click();
-    await expect(page.getByLabel("Model id")).toHaveValue("@cf/zai-org/glm-4.7-flash");
+    await expect(page.getByRole("textbox", { name: "Model id", exact: true })).toHaveValue("@cf/zai-org/glm-4.7-flash");
     await expect(page.getByText("Estimates, not billing data")).toBeVisible();
     await page.getByRole("tab", { name: "Security" }).click();
     await expect(page.getByText("This device", { exact: true })).toBeVisible();
