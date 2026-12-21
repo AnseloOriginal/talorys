@@ -22,12 +22,13 @@ const uid = () => crypto.randomUUID();
 async function load():Promise<Snapshot> {
   const cached = await getMeta<Snapshot>("finance-snapshot");
   try {
-    const data = await api<Snapshot>("/finance");
+    const response = await api<Snapshot>("/finance");
+    const data = {...response,categories:response.categories??[],allocations:response.allocations??[],planned_transactions:response.planned_transactions??[]};
     await setMeta("finance-snapshot",data);
     return data;
   } catch (error) {
     if (!cached) throw error;
-    return cached;
+    return {...cached,categories:cached.categories??[],allocations:cached.allocations??[],planned_transactions:cached.planned_transactions??[]};
   }
 }
 async function send(path:string, body:Record<string,unknown>) {
