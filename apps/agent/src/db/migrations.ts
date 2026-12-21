@@ -744,7 +744,7 @@ export const MIGRATIONS: Migration[] = [
         mutation_id TEXT PRIMARY KEY, result_json TEXT NOT NULL, created_at TEXT NOT NULL
       )`,
     ],
-  },,
+  },
   {
     version: 23,
     name: "finance zero-based planning and forecasts",
