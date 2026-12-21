@@ -132,6 +132,7 @@ export class FinanceRepository {
   forecast(options: { months:number; currency:string; incomeDeltaMinor:number; expenseDeltaMinor:number; goalContributionMinor:number }) {
     const currency=options.currency.toUpperCase();
     const today=new Date();
+    const todayFloor=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()));
     const first=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),1));
     const accountRows=this.db.all<{balance_minor:number}>(`SELECT a.opening_balance_minor + COALESCE(SUM(CASE WHEN t.kind IN ('income','deposit') THEN t.amount_minor WHEN t.kind IN ('expense','withdrawal') THEN -t.amount_minor ELSE 0 END),0) AS balance_minor
       FROM tal_finance_accounts a LEFT JOIN tal_finance_transactions t ON t.account_id=a.id AND t.reversed_by IS NULL
