@@ -46,7 +46,7 @@ financeRoutes.post("/finance/categories", async c => c.json({category:c.env.agen
 financeRoutes.post("/finance/allocations", async c => c.json({allocation:c.env.agent.services.finance.setAllocation(await body(c,allocationSchema))},201));
 financeRoutes.post("/finance/planned", async c => c.json({planned_transaction:c.env.agent.services.finance.createPlannedTransaction(await body(c,plannedSchema))},201));
 financeRoutes.get("/finance/forecast", c => {
-  const months=Math.min(24,Math.max(1,Number(c.req.query("months")||12)));
+  const months=Math.floor(Math.min(24,Math.max(1,Number(c.req.query("months")||12))));
   const currency=(c.req.query("currency")||"NGN").toUpperCase();
   if(!/^[A-Z]{3}$/.test(currency)) return c.json({error:"Invalid currency"},400);
   const safeNumber=(value:string|undefined)=>{const n=Number(value||0);return Number.isSafeInteger(n)?n:0;};
