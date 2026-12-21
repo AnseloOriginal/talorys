@@ -66,7 +66,7 @@ export function OfflineSyncControl() {
     return (
       <div
         role="status"
-        className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-fg-muted shadow-lg md:bottom-6"
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 rounded-full border border-border bg-surface px-4 py-2 text-sm text-fg-muted shadow-lg md:bottom-6"
       >
         <WifiOff className="h-4 w-4" />
         <span>{t("sync.offline")}</span>
@@ -93,7 +93,7 @@ export function OfflineSyncControl() {
       type="button"
       disabled={syncing}
       onClick={() => void sync()}
-      className="fixed bottom-20 right-4 z-40 flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg shadow-lg disabled:opacity-60 md:bottom-6"
+      className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg shadow-lg disabled:opacity-60 md:bottom-6"
       aria-label={t("sync.syncNow")}
     >
       <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} />

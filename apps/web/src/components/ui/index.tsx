@@ -178,6 +178,7 @@ export function Dialog({
   children,
   footer,
   wide,
+  sheet,
 }: {
   open: boolean;
   onClose: () => void;
@@ -185,6 +186,8 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Anchored to the bottom edge, for thumb reach on phones. */
+  sheet?: boolean;
 }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
@@ -213,6 +216,7 @@ export function Dialog({
       className={cn(
         "m-auto w-[calc(100%-2rem)] rounded-xl border border-border bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]",
         wide ? "max-w-2xl" : "max-w-md",
+        sheet && "mb-0 w-full max-w-full rounded-b-none border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)]",
       )}
     >
       {open && (

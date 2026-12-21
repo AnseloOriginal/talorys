@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks, Wallet } from "lucide-react";
+import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks, Wallet, CalendarRange, Ellipsis } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
+import { Dialog } from "./ui";
 import { NotificationCenter } from "./NotificationCenter";
 import { useKeyboardOpenFlag } from "../hooks/keyboard";
 import { usePageTitle } from "../hooks/pageTitle";
@@ -26,8 +27,16 @@ const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: Luc
   { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
   { to: "/events", label: "nav.events", icon: Webhook, desktopOnly: true },
   { to: "/reports", label: "nav.reports", icon: ChartNoAxesCombined },
-  { to: "/planner", label: "nav.planner", icon: CalendarClock },
+  { to: "/planner", label: "nav.planner", icon: CalendarRange },
 ];
+
+// Phones show four destinations and keep the rest behind "More". Events has its own top-bar button.
+const MOBILE_TABS = ["/today", "/chat", "/tasks", "/notes"];
+const TABS = NAV.filter((item) => MOBILE_TABS.includes(item.to));
+const OVERFLOW = NAV.filter((item) => !MOBILE_TABS.includes(item.to) && !item.desktopOnly);
+
+const tabClass = (active: boolean) =>
+  cn("flex h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium", active ? "text-accent" : "text-fg-subtle");
 
 export function AppShell() {
   const { t } = useI18n();
@@ -35,6 +44,7 @@ export function AppShell() {
   const settings = useSettings();
   const notifications = useNotifications();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   useKeyboardOpenFlag();
   const location = useLocation();
   const navigate = useNavigate();
@@ -47,6 +57,9 @@ export function AppShell() {
     navigator.serviceWorker.addEventListener("message", onMessage);
     return () => navigator.serviceWorker.removeEventListener("message", onMessage);
   }, [navigate]);
+  // Close the sheet after any navigation, including the browser's back button.
+  useEffect(() => setMoreOpen(false), [location.pathname]);
+  const inOverflow = OVERFLOW.some((item) => location.pathname.startsWith(item.to));
   const unread = notifications.data?.unread ?? 0;
   const agentName = settings.data?.agentName ?? "Talorys";
   const isChat = location.pathname.startsWith("/chat");
@@ -140,7 +153,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className={cn("min-h-0 flex-1", isChat ? "overflow-hidden" : "overflow-y-auto pb-20 md:pb-0")}>
+        <main className={cn("min-h-0 flex-1", isChat ? "overflow-hidden" : "overflow-y-auto pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>
@@ -149,16 +162,32 @@ export function AppShell() {
         {/* Mobile bottom navigation */}
         <nav
           aria-label={t("nav.main")}
-          className="mobile-nav fixed inset-x-0 bottom-0 z-30 flex overflow-x-auto border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
-          {NAV.filter((item) => !item.desktopOnly).map(({ to, label, mobileLabel, icon: Icon }) => (
+          {TABS.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} className={({ isActive }) => tabClass(isActive)}>
+              <Icon className="h-5 w-5" />
+              <span className="max-w-full truncate">{t(label)}</span>
+            </NavLink>
+          ))}
+          <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={tabClass(inOverflow || moreOpen)}>
+            <Ellipsis className="h-5 w-5" />
+            <span className="max-w-full truncate">{t("nav.more")}</span>
+          </button>
+        </nav>
+      </div>
+
+      <Dialog sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t("nav.more")}>
+        <nav aria-label={t("nav.more")} className="grid grid-cols-3 gap-2">
+          {OVERFLOW.map(({ to, label, mobileLabel, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
+              onClick={() => setMoreOpen(false)}
               className={({ isActive }) =>
                 cn(
-                  "flex min-w-[64px] shrink-0 flex-col items-center gap-1 py-2 text-[10px] font-medium",
-                  isActive ? "text-accent" : "text-fg-subtle",
+                  "flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg px-1 text-center text-xs font-medium",
+                  isActive ? "bg-muted text-accent" : "text-fg-muted hover:bg-muted",
                 )
               }
             >
@@ -167,7 +196,7 @@ export function AppShell() {
             </NavLink>
           ))}
         </nav>
-      </div>
+      </Dialog>
 
       <NotificationCenter open={notifOpen} onClose={() => setNotifOpen(false)} />
     </div>

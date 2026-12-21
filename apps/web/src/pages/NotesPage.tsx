@@ -32,7 +32,7 @@ export default function NotesPage() {
   });
 
   return (
-    <div className="flex h-full min-h-[calc(100vh-3.5rem)] md:min-h-full">
+    <div className="flex h-full min-h-full">
       <aside className={cn("w-full shrink-0 flex-col border-r border-border md:flex md:w-80", noteId ? "hidden" : "flex")}>
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between">

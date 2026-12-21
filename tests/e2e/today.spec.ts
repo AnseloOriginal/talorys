@@ -80,7 +80,12 @@ test.describe("Today", () => {
     await login(page);
     await expect(page.getByRole("region", { name: "Your Focus" })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main" }).last();
-    await expect(nav.getByRole("link")).toHaveCount(11);
+    await expect(nav.getByRole("link")).toHaveCount(4);
+    await nav.getByRole("button", { name: "More" }).click();
+    const more = page.getByRole("navigation", { name: "More" });
+    await expect(more.getByRole("link")).toHaveCount(7);
+    await more.getByRole("link", { name: "Planner" }).click();
+    await expect(more).toBeHidden();
     await nav.getByRole("link", { name: "Today" }).click();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
