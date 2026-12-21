@@ -158,7 +158,7 @@ export class FinanceRepository {
           else occurrence=new Date(Date.UTC(occurrence.getUTCFullYear()+1,occurrence.getUTCMonth(),Math.min(occurrence.getUTCDate(),28)));
         }
         while(occurrence<=monthEnd && (!end||occurrence<=end) && guard++<700){
-          if(occurrence>=monthDate && (item.frequency!=="once" || occurrence.getTime()===due.getTime())){
+          if(occurrence>= (monthDate<todayFloor?todayFloor:monthDate) && (item.frequency!=="once" || occurrence.getTime()===due.getTime())){
             if(item.kind==="income"||item.kind==="deposit") income+=item.amount_minor; else expense+=item.amount_minor;
           }
           if(item.frequency==="once") break;
