@@ -6,10 +6,10 @@ export type FinanceLocalSnapshot = {
   accounts: { id: string; balance_minor: number; [key: string]: unknown }[];
   transactions: { id: string; [key: string]: unknown }[];
   goals: { id: string; [key: string]: unknown }[];
-  budgets: { id: string; [key: string]: unknown }[];
+  budgets: { id: string; [key: string]: unknown }[];\n  categories: { id:string; [key:string]:unknown }[];\n  allocations: { id:string; category_id:string; month:string; currency:string; amount_minor:number; [key:string]:unknown }[];\n  planned_transactions: { id:string; currency:string; [key:string]:unknown }[];
 };
 
-const emptySnapshot = (): FinanceLocalSnapshot => ({ accounts: [], transactions: [], goals: [], budgets: [] });
+const emptySnapshot = (): FinanceLocalSnapshot => ({ accounts: [], transactions: [], goals: [], budgets: [], categories: [], allocations: [], planned_transactions: [] });
 
 export async function queueFinanceWrite(path: string, body: Record<string, unknown>): Promise<void> {
   const queue = await getMeta<FinanceQueuedWrite[]>("finance-outbox") ?? [];
@@ -32,7 +32,7 @@ export async function queueFinanceWrite(path: string, body: Record<string, unkno
     }
   }
   if (path.endsWith("/goals") && !snapshot.goals.some((item) => item.id === id)) snapshot.goals.unshift(body as FinanceLocalSnapshot["goals"][number]);
-  if (path.endsWith("/budgets") && !snapshot.budgets.some((item) => item.id === id)) snapshot.budgets.unshift(body as FinanceLocalSnapshot["budgets"][number]);
+  if (path.endsWith("/budgets") && !snapshot.budgets.some((item) => item.id === id)) snapshot.budgets.unshift(body as FinanceLocalSnapshot["budgets"][number]);\n  if (path.endsWith("/categories") && !snapshot.categories.some((item) => item.id === id)) snapshot.categories.unshift(body as FinanceLocalSnapshot["categories"][number]);\n  if (path.endsWith("/allocations")) { const existing=snapshot.allocations.find((item)=>item.category_id===body.category_id&&item.month===body.month&&item.currency===body.currency); if(existing) existing.amount_minor=Number(body.amount_minor??0); else snapshot.allocations.unshift(body as FinanceLocalSnapshot["allocations"][number]); }\n  if (path.endsWith("/planned") && !snapshot.planned_transactions.some((item) => item.id === id)) snapshot.planned_transactions.unshift(body as FinanceLocalSnapshot["planned_transactions"][number]);
   await setMeta("finance-snapshot", snapshot);
 }
 
@@ -46,5 +46,5 @@ export async function flushFinanceOutbox(): Promise<void> {
     // Persist progress after every acknowledgement; a later failure must not replay the whole queue.
     await setMeta("finance-outbox", queue.slice(acknowledged));
   }
-  if (acknowledged) await setMeta("finance-snapshot", await api<FinanceLocalSnapshot>("/finance"));
+  if (acknowledged) { const snapshot=await api<FinanceLocalSnapshot>("/finance"); await setMeta("finance-snapshot",{...snapshot,categories:snapshot.categories??[],allocations:snapshot.allocations??[],planned_transactions:snapshot.planned_transactions??[]}); }
 }
