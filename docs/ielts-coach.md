@@ -87,3 +87,22 @@ Build a private benchmark set of consented essays and speaking samples with huma
 - scoring drift across model/provider changes.
 
 Do not tune prompts against copyrighted exam content. Do not publish accuracy claims without a sufficiently large, representative, independently rated benchmark.
+
+
+## Official free resource library
+
+The IELTS Coach UI includes a curated directory of free official preparation resources from IELTS Partners, the British Council and IDP. It stores publisher names, descriptions, categories and canonical external links only. Selecting a resource opens the publisher's website in a new tab; the app does not scrape, download, mirror, embed, modify or redistribute their protected questions, PDFs, recordings, answer keys or trademarks.
+
+This is intentional. The IELTS Partners' copyright statement says website materials are owned or licensed by the partners, and permits personal, non-commercial use subject to notices and restrictions. It expressly prohibits republishing on another website, modification and commercial use without written permission. The resource directory therefore links to the source rather than importing protected content into Talorys. Any future local/offline copy requires an explicit licence or written permission covering that specific material and use.
+
+Official free resource links included in the app (reviewed 2026-12-28):
+- IELTS Academic sample test questions: https://www.ielts.org/take-a-test/preparation-resources/sample-test-questions/academic-test
+- British Council IELTS Academic practice: https://takeielts.britishcouncil.org/prepare/ielts-free-practice-mock-tests/academic
+- British Council computer familiarisation test: https://takeielts.britishcouncil.org/prepare/ielts-free-practice-mock-tests/ielts-familiarisation-test
+- IDP IELTS practice materials: https://ielts.idp.com/about/ielts-practice-materials
+- IDP Academic Listening practice: https://ielts.idp.com/about/ielts-academic-preparation/ielts-academic-listening
+- IDP free practice tests: https://ielts.idp.com/prepare/article-free-practice-tests/
+- Official IELTS scoring: https://ielts.org/take-a-test/your-results/ielts-scoring-in-detail
+- British Council assessment criteria: https://takeielts.britishcouncil.org/results/how-is-ielts-assessed
+
+Publishers control availability, geographic access, account requirements and future URL changes. Talorys should not imply that every linked resource is a full-length test or that third-party practice results are stored in Talorys.
