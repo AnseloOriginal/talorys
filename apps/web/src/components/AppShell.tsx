@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks, Wallet, CalendarRange, Ellipsis } from "lucide-react";
+import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks, Wallet, CalendarRange, Ellipsis, BookOpen } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
 import { Dialog } from "./ui";
@@ -13,7 +13,7 @@ import { cn } from "../lib/utils";
 import { type MessageKey, useI18n } from "../lib/i18n";
 import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-store";
 
-type NavKey = Extract<MessageKey, `nav.${string}`>;
+type NavKey = Extract<MessageKey, `nav.${string}`> | "IELTS Coach";
 
 const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: LucideIcon; desktopOnly?: boolean }[] = [
   { to: "/today", label: "nav.today", icon: House },
@@ -22,6 +22,7 @@ const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: Luc
   { to: "/projects", label: "nav.projects", icon: FolderKanban },
   { to: "/bucket-list", label: "nav.bucketList", icon: ListChecks },
   { to: "/finance", label: "nav.finance", icon: Wallet },
+  { to: "/ielts", label: "IELTS Coach", icon: BookOpen },
   { to: "/memory", label: "nav.memory", icon: Brain },
   { to: "/notes", label: "nav.notes", icon: NotebookPen },
   { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
@@ -107,7 +108,7 @@ export function AppShell() {
               }
             >
               <Icon className="h-4 w-4" />
-              {t(label)}
+              {label === "IELTS Coach" ? label : t(label)}
             </NavLink>
           ))}
         </nav>
@@ -192,7 +193,7 @@ export function AppShell() {
               }
             >
               <Icon className="h-5 w-5" />
-              {t(mobileLabel ?? label)}
+              {label === "IELTS Coach" ? label : t(mobileLabel ?? label)}
             </NavLink>
           ))}
         </nav>
