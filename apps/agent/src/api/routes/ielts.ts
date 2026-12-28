@@ -75,7 +75,7 @@ function publicContent(content: PracticeTest): Omit<PracticeTest, "questions"> &
 }
 
 export function normalizeAnswer(value: string): string {
-  return value.normalize("NFKC").trim().toLocaleLowerCase().replace(/[.,!?;:'"()]|\\[|\\]|\\{|\\}/g, "").replace(/\s+/g, " ");
+  return value.normalize("NFKC").trim().toLocaleLowerCase().replace(/[.,!?;:'"()]|\[|\]|\{|\}/g, "").replace(/\s+/g, " ");
 }
 
 export function isIeltsAnswerCorrect(submitted: string, canonical: string, accepted: string[] = []): boolean {
