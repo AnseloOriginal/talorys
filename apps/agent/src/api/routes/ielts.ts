@@ -154,10 +154,16 @@ ieltsRoutes.post("/ielts/tests/generate", async (c) => {
     }
     if (input.section === "reading" || input.section === "listening") {
       const ids = content.questions.map((question) => question.id);
-      if (new Set(ids).size !== ids.length || content.questions.some((question) =>
-        question.type === "choice" && (!question.options || !question.options.some((option) => normalizeAnswer(option) === normalizeAnswer(question.answer)))
-      )) {
-        throw new AppError("AI_UNAVAILABLE", "The generated answer key or question identifiers were inconsistent. Please generate another set.");
+      const invalidQuestion = content.questions.some((question) => {
+        if (question.type !== "choice") return false;
+        const options = question.options ?? [];
+        const normalizedOptions = options.map(normalizeAnswer);
+        return normalizedOptions.some((option) => !option) ||
+          new Set(normalizedOptions).size !== normalizedOptions.length ||
+          normalizedOptions.filter((option) => option === normalizeAnswer(question.answer)).length !== 1;
+      });
+      if (new Set(ids).size !== ids.length || invalidQuestion) {
+        throw new AppError("AI_UNAVAILABLE", "The generated answer key, options or question identifiers were inconsistent. Please generate another set.");
       }
     }
     const id = crypto.randomUUID();
