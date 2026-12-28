@@ -228,7 +228,7 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
         ? ["task_achievement_or_response", "coherence_and_cohesion", "lexical_resource", "grammatical_range_and_accuracy"]
         : ["fluency_and_coherence", "lexical_resource", "grammatical_range_and_accuracy"];
       const criteria = parsed.assessed_criteria;
-      const byName = new Map(criteria.map((item) => [item.name, item]));
+      const byName = new Map(criteria.map((item) => [item.name, item] as const));
       if (criteria.length !== expected.length || new Set(criteria.map((item) => item.name)).size !== expected.length ||
           expected.some((name) => !byName.has(name))) {
         throw new AppError("AI_UNAVAILABLE", "The AI assessment did not return each required IELTS criterion exactly once. Please retry.");
