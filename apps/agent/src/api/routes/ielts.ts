@@ -1,0 +1,225 @@
+import { z } from "zod";
+import { Hono } from "hono";
+import type { AppEnv } from "../app";
+import { body } from "../middleware";
+import { AppError, ValidationError } from "../errors";
+
+export const ieltsRoutes = new Hono<AppEnv>();
+
+const sectionSchema = z.enum(["reading", "listening", "writing", "speaking"]);
+const generateSchema = z.object({
+  section: sectionSchema,
+  difficulty: z.enum(["5-6", "6-7", "7-8", "8-9"]).default("6-7"),
+  focus: z.string().trim().max(160).optional().default(""),
+});
+const answerSchema = z.object({
+  answers: z.record(z.string(), z.string().max(5000)).default({}),
+  response_text: z.string().max(20_000).optional().default(""),
+});
+
+type Question = { id: string; prompt: string; type: "choice" | "short"; options?: string[]; answer: string; accepted?: string[]; explanation: string };
+type PracticeTest = {
+  section: z.infer<typeof sectionSchema>;
+  title: string;
+  instructions: string[];
+  passage?: string;
+  audio_script?: string;
+  task_prompt?: string;
+  speaking_parts?: { part: number; prompts: string[] }[];
+  questions: Question[];
+};
+
+const generatedTestSchema = z.object({
+  title: z.string().min(5).max(160),
+  instructions: z.array(z.string().min(3).max(500)).min(1).max(8),
+  passage: z.string().max(18_000).optional(),
+  audio_script: z.string().max(12_000).optional(),
+  task_prompt: z.string().max(5_000).optional(),
+  speaking_parts: z.array(z.object({ part: z.number().int().min(1).max(3), prompts: z.array(z.string().min(5).max(500)).min(1).max(8) })).max(3).optional(),
+  questions: z.array(z.object({
+    id: z.string().regex(/^[a-z0-9_-]{1,24}$/i),
+    prompt: z.string().min(5).max(700),
+    type: z.enum(["choice", "short"]),
+    options: z.array(z.string().min(1).max(180)).min(2).max(5).optional(),
+    answer: z.string().min(1).max(300),
+    accepted: z.array(z.string().min(1).max(300)).max(8).optional(),
+    explanation: z.string().min(5).max(600),
+  })).max(20),
+});
+
+const WRITING_CRITERIA = [
+  "task_achievement_or_response",
+  "coherence_and_cohesion",
+  "lexical_resource",
+  "grammatical_range_and_accuracy",
+] as const;
+const SPEAKING_CRITERIA = ["fluency_and_coherence", "lexical_resource", "grammatical_range_and_accuracy"] as const;
+
+function parseJson(text: string): unknown {
+  const cleaned = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
+  try { return JSON.parse(cleaned); }
+  catch { throw new AppError("AI_UNAVAILABLE", "The AI returned invalid JSON. Please generate or grade again."); }
+}
+
+function normalizeAnswer(value: string): string {
+  return value.normalize("NFKC").trim().toLocaleLowerCase().replace(/[.,!?;:'"()\[\]{}]/g, "").replace(/\s+/g, " ");
+}
+
+function readingBand(raw: number): number {
+  const thresholds: [number, number][] = [[39,9],[37,8.5],[35,8],[33,7.5],[30,7],[27,6.5],[23,6],[19,5.5],[15,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1]];
+  return thresholds.find(([minimum]) => raw >= minimum)?.[1] ?? 0;
+}
+function listeningBand(raw: number): number {
+  const thresholds: [number, number][] = [[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1]];
+  return thresholds.find(([minimum]) => raw >= minimum)?.[1] ?? 0;
+}
+function roundHalf(value: number): number { return Math.round(value * 2) / 2; }
+
+ieltsRoutes.get("/ielts", (c) => {
+  const db = c.env.agent.services.db;
+  const tests = db.all<{ id: string; section: string; title: string; created_at: string }>(
+    "SELECT id, section, title, created_at FROM tal_ielts_tests ORDER BY created_at DESC LIMIT 30",
+  );
+  const attempts = db.all<{ id: string; test_id: string; section: string; score_json: string; created_at: string }>(
+    "SELECT id, test_id, section, score_json, created_at FROM tal_ielts_attempts ORDER BY created_at DESC LIMIT 30",
+  ).map((row) => ({ ...row, score: JSON.parse(row.score_json) as unknown, score_json: undefined }));
+  return c.json({ tests, attempts });
+});
+
+ieltsRoutes.get("/ielts/tests/:id", (c) => {
+  const row = c.env.agent.services.db.one<{ id: string; section: string; title: string; content_json: string; created_at: string }>(
+    "SELECT * FROM tal_ielts_tests WHERE id = ?", c.req.param("id"),
+  );
+  if (!row) throw new AppError("NOT_FOUND", "Practice test not found.");
+  return c.json({ test: { id: row.id, section: row.section, title: row.title, content: JSON.parse(row.content_json), created_at: row.created_at } });
+});
+
+ieltsRoutes.post("/ielts/tests/generate", async (c) => {
+  const input = await body(c, generateSchema);
+  const agent = c.env.agent;
+  const services = agent.services;
+  const settings = services.settings.get();
+  if (!services.usage.reserveAi(settings.limits)) throw new AppError("AI_LIMIT_REACHED", "Your daily AI request limit has been reached. Try again after the daily reset.");
+  const provider = await agent.resolveAIProvider("chat");
+  if (!provider) throw new AppError("AI_UNAVAILABLE", "Configure an AI provider in Settings → AI before generating IELTS practice.");
+  const sectionGuidance: Record<typeof input.section, string> = {
+    reading: "Create one original Academic Reading mini-practice with one academic-style passage and 10 objectively answerable questions. Use a balanced mix of multiple choice and short answer. Questions must test main ideas, detail, inference, writer claims and vocabulary in context. Every answer and explanation must be supported by the passage. Never use True/False/Not Given unless the distinction is unambiguous.",
+    listening: "Create one original IELTS Listening mini-practice with a natural, coherent audio script and 10 questions. The script must contain all information needed. Use a mix of multiple choice and short-answer questions. Do not rely on sound effects, accents or pronunciation to make an answer possible. The browser may read the script aloud, so make it natural spoken English.",
+    writing: "Create ONE original IELTS Academic Writing task, either Task 1 (describe a chart/process/map; if Task 1, include a compact text-based data table in the prompt) or Task 2 (essay question). Set task_prompt with exact instructions and a suggested time. Do not provide a model answer or grading hints. questions must be an empty array.",
+    speaking: "Create an original IELTS Speaking simulation with Part 1, Part 2 cue card and Part 3 discussion prompts. Include one minute preparation and up to two minutes for Part 2. questions must be an empty array.",
+  };
+  const system = [
+    "You are an expert IELTS Academic test-material writer. Create ORIGINAL practice material, not copied or closely paraphrased from real, recalled, copyrighted or published IELTS tests.",
+    "Return one valid JSON object only. No markdown fences, commentary, answer key outside JSON, or extra properties.",
+    "The practice difficulty requested is band range " + input.difficulty + ". This is a difficulty target, not a promised candidate score.",
+    sectionGuidance[input.section],
+    "For reading/listening questions: provide 10 questions maximum; use stable ids q1..q10; choice questions must have 3-4 plausible options; short answers must be answerable in no more than three words where appropriate. Provide one unambiguous canonical answer, optional accepted variants, and a concise evidence-based explanation. Distractors must not also be correct.",
+    "Do not fabricate official IELTS materials, official score conversions, or official examiner status. Avoid trick questions, ambiguous paraphrases, culturally narrow assumptions and knowledge that is not in the stimulus.",
+    "Output schema: {title:string,instructions:string[],passage?:string,audio_script?:string,task_prompt?:string,speaking_parts?:[{part:1|2|3,prompts:string[]}],questions:[{id:string,prompt:string,type:'choice'|'short',options?:string[],answer:string,accepted?:string[],explanation:string}]}",
+  ].join("\n\n");
+  try {
+    const result = await provider.generate({
+      system,
+      messages: [{ role: "user", content: JSON.stringify({ section: input.section, difficulty: input.difficulty, focus: input.focus }) }],
+      maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 5000),
+      temperature: 0.35,
+      responseFormat: "json_object",
+      signal: AbortSignal.timeout(45_000),
+    });
+    services.usage.record(result.usage);
+    const parsed = generatedTestSchema.safeParse(parseJson(result.text));
+    if (!parsed.success) throw new AppError("AI_UNAVAILABLE", "The AI generated an incomplete or invalid IELTS practice set. Please try again.");
+    const content: PracticeTest = { section: input.section, ...parsed.data };
+    if ((input.section === "reading" && !content.passage) || (input.section === "listening" && !content.audio_script) ||
+      (input.section === "writing" && !content.task_prompt) || (input.section === "speaking" && !content.speaking_parts?.length) ||
+      ((input.section === "reading" || input.section === "listening") && content.questions.length < 8)) {
+      throw new AppError("AI_UNAVAILABLE", "The generated practice set did not meet the required IELTS structure. Please try again.");
+    }
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    services.db.run("INSERT INTO tal_ielts_tests (id, section, title, content_json, created_at) VALUES (?, ?, ?, ?, ?)",
+      id, input.section, content.title, JSON.stringify(content), createdAt);
+    services.activity.record("ielts.test_generated", `Generated IELTS ${input.section} practice: ${content.title}`);
+    return c.json({ test: { id, section: input.section, title: content.title, content, created_at: createdAt } }, 201);
+  } catch (error) {
+    services.usage.increment({ ai_errors: 1 });
+    throw error;
+  }
+});
+
+ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
+  const input = await body(c, answerSchema, 32 * 1024);
+  const db = c.env.agent.services.db;
+  const row = db.one<{ id: string; section: string; title: string; content_json: string }>(
+    "SELECT id, section, title, content_json FROM tal_ielts_tests WHERE id = ?", c.req.param("id"),
+  );
+  if (!row) throw new AppError("NOT_FOUND", "Practice test not found.");
+  const test = JSON.parse(row.content_json) as PracticeTest;
+  const createdAt = new Date().toISOString();
+  let score: Record<string, unknown>;
+  if (row.section === "reading" || row.section === "listening") {
+    const details = test.questions.map((question) => {
+      const submitted = input.answers[question.id] ?? "";
+      const accepted = [question.answer, ...(question.accepted ?? [])].map(normalizeAnswer);
+      const correct = accepted.includes(normalizeAnswer(submitted));
+      return { question_id: question.id, submitted, correct_answer: question.answer, correct, explanation: question.explanation };
+    });
+    const raw = details.filter((item) => item.correct).length;
+    const band = row.section === "reading" ? readingBand(raw) : listeningBand(raw);
+    score = {
+      kind: "objective", raw_score: raw, total: test.questions.length,
+      estimated_band: test.questions.length === 40 ? band : null,
+      practice_percentage: Math.round(raw / Math.max(1, test.questions.length) * 100),
+      note: "This is a short practice set. It is not a full 40-question IELTS section, so no IELTS band is estimated.",
+      details,
+    };
+  } else {
+    const settings = c.env.agent.services.settings.get();
+    if (!input.response_text.trim()) throw new ValidationError("Write or paste your response before submitting.");
+    if (!c.env.agent.services.usage.reserveAi(settings.limits)) throw new AppError("AI_LIMIT_REACHED", "Your daily AI request limit has been reached. Your response has not been graded.");
+    const provider = await c.env.agent.resolveAIProvider("chat");
+    if (!provider) throw new AppError("AI_UNAVAILABLE", "Configure an AI provider before requesting AI grading.");
+    const isWriting = row.section === "writing";
+    const criteria = isWriting ? WRITING_CRITERIA : SPEAKING_CRITERIA;
+    const system = [
+      "You are a cautious IELTS Academic practice assessor. You are NOT an official IELTS examiner and must not claim to provide an official score.",
+      "Apply the published IELTS public band descriptors consistently. Assess only evidence present in the candidate response; do not reward length, fancy vocabulary, memorised templates or unsupported claims.",
+      isWriting
+        ? "Assess the one supplied IELTS Academic Writing task against four criteria: Task Achievement (Task 1) or Task Response (Task 2), Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy. Give each a band from 0 to 9 in 0.5 increments. Score task fulfilment accurately; a response that misses the task or is underdeveloped must not receive a high band merely for fluent grammar."
+        : "This is a TEXT TRANSCRIPT of a speaking response, not audio. Assess only Fluency and Coherence as reflected in discourse organisation, Lexical Resource, and Grammatical Range and Accuracy. Pronunciation MUST be null / unassessed. Do not infer accent, pronunciation, pace, hesitation or audio fluency from text. Do not provide an overall Speaking band estimate.",
+      "For every assessed criterion, cite short exact evidence from the response and explain the band decision using descriptor-level reasoning. Identify the most consequential improvements. Be conservative where evidence is insufficient.",
+      "Return JSON only: {assessed_criteria:[{name:string,band:number|null,evidence:string,reason:string,improvement:string}],overall_estimated_band:number|null,summary:string,priority_improvements:string[]}. For speaking, overall_estimated_band must be null and pronunciation must be listed with band null and a reason that audio is required.",
+    ].join("\n\n");
+    try {
+      const result = await provider.generate({
+        system,
+        messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text }) }],
+        maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
+        temperature: 0,
+        responseFormat: "json_object",
+        signal: AbortSignal.timeout(45_000),
+      });
+      c.env.agent.services.usage.record(result.usage);
+      const parsed = parseJson(result.text) as Record<string, unknown>;
+      if (!Array.isArray(parsed.assessed_criteria) || typeof parsed.summary !== "string" || !Array.isArray(parsed.priority_improvements)) {
+        throw new AppError("AI_UNAVAILABLE", "The AI returned an incomplete assessment. Please try again.");
+      }
+      if (row.section === "speaking") {
+        parsed.overall_estimated_band = null;
+        parsed.assessed_criteria = [
+          ...(parsed.assessed_criteria as Array<Record<string, unknown>>).filter((item) => item.name !== "pronunciation"),
+          { name: "pronunciation", band: null, evidence: "", reason: "Pronunciation cannot be assessed from a text transcript.", improvement: "Submit an audio recording for a future audio-capable assessment." },
+        ];
+      }
+      score = { kind: "ai_rubric", ...parsed, disclaimer: "AI-generated practice feedback, not an official IELTS result. Human examiner judgement may differ." };
+    } catch (error) {
+      c.env.agent.services.usage.increment({ ai_errors: 1 });
+      throw error;
+    }
+  }
+  const id = crypto.randomUUID();
+  db.run("INSERT INTO tal_ielts_attempts (id, test_id, section, answers_json, score_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+    id, row.id, row.section, JSON.stringify(input), JSON.stringify(score), createdAt);
+  c.env.agent.services.activity.record("ielts.attempt_submitted", `Submitted IELTS ${row.section} practice: ${row.title}`);
+  return c.json({ attempt: { id, test_id: row.id, section: row.section, score, created_at: createdAt } }, 201);
+});
