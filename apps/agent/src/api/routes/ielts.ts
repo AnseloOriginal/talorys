@@ -47,14 +47,6 @@ const generatedTestSchema = z.object({
   })).max(20),
 });
 
-const WRITING_CRITERIA = [
-  "task_achievement_or_response",
-  "coherence_and_cohesion",
-  "lexical_resource",
-  "grammatical_range_and_accuracy",
-] as const;
-const SPEAKING_CRITERIA = ["fluency_and_coherence", "lexical_resource", "grammatical_range_and_accuracy"] as const;
-
 function parseJson(text: string): unknown {
   const cleaned = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
   try { return JSON.parse(cleaned); }
@@ -73,8 +65,6 @@ function listeningBand(raw: number): number {
   const thresholds: [number, number][] = [[39,9],[37,8.5],[35,8],[32,7.5],[30,7],[26,6.5],[23,6],[18,5.5],[16,5],[13,4.5],[10,4],[8,3.5],[6,3],[4,2.5],[3,2],[2,1.5],[1,1]];
   return thresholds.find(([minimum]) => raw >= minimum)?.[1] ?? 0;
 }
-function roundHalf(value: number): number { return Math.round(value * 2) / 2; }
-
 ieltsRoutes.get("/ielts", (c) => {
   const db = c.env.agent.services.db;
   const tests = db.all<{ id: string; section: string; title: string; created_at: string }>(
