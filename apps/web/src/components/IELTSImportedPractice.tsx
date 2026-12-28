@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Clock3, ExternalLink, FilePlus2, Play, Save, Trash2 } from "lucide-react";
+import { api } from "../lib/api";
 
 type Section = "reading" | "listening" | "writing" | "speaking";
 type SourceFile = { name: string; type: string; blob: Blob };
@@ -10,6 +11,13 @@ type TestSession = {
   answers: AnswerMap;
   response: string;
 };
+type ImportedAssessment = {
+  assessed_criteria: { name: string; band: number | null; evidence: string; reason: string; improvement: string }[];
+  task_estimated_band: number | null;
+  summary: string;
+  priority_improvements: string[];
+  disclaimer: string;
+};
 type ImportedAttempt = {
   id: string;
   completed_at: string;
@@ -17,6 +25,7 @@ type ImportedAttempt = {
   answers: AnswerMap;
   response: string;
   score: { correct: number; marked: number } | null;
+  assessment?: ImportedAssessment;
 };
 type ImportedTest = {
   id: string;
@@ -25,6 +34,7 @@ type ImportedTest = {
   duration_minutes: number;
   question_count: number;
   answer_key: string;
+  task_prompt: string;
   documents: SourceFile[];
   audio: SourceFile | null;
   created_at: string;
@@ -143,6 +153,8 @@ export function IELTSImportedPractice() {
   const [duration, setDuration] = useState("60");
   const [questionCount, setQuestionCount] = useState("40");
   const [answerKey, setAnswerKey] = useState("");
+  const [taskPrompt, setTaskPrompt] = useState("");
+  const [assessing, setAssessing] = useState(false);
   const [documents, setDocuments] = useState<File[]>([]);
   const [audio, setAudio] = useState<File | null>(null);
   const [documentIndex, setDocumentIndex] = useState(0);
@@ -288,6 +300,7 @@ export function IELTSImportedPractice() {
         duration_minutes: durationMinutes,
         question_count: section === "reading" || section === "listening" ? count : 0,
         answer_key: answerKey,
+        task_prompt: taskPrompt.trim(),
         documents: documents.map((file) => ({ name: file.name, type: file.type || "application/pdf", blob: file })),
         audio: audio ? { name: audio.name, type: audio.type, blob: audio } : null,
         created_at: new Date().toISOString(),
@@ -297,6 +310,7 @@ export function IELTSImportedPractice() {
       setTests((current) => [test, ...current]);
       setTitle("");
       setAnswerKey("");
+      setTaskPrompt("");
       setDocuments([]);
       setAudio(null);
       setNotice("Imported. The files are stored in this browser only; they were not uploaded to Talorys.");
@@ -319,6 +333,38 @@ export function IELTSImportedPractice() {
     }
   };
 
+  const requestAiFeedback = async (attempt: ImportedAttempt) => {
+    if (!selected) return;
+    if (selected.task_prompt.trim().length < 10) {
+      setError("Add the Writing task prompt or Speaking cue card text before requesting AI feedback.");
+      return;
+    }
+    if (attempt.response.trim().length < 30) {
+      setError("Your response needs at least 30 characters for a meaningful assessment.");
+      return;
+    }
+    setAssessing(true);
+    setError(null);
+    try {
+      const result = await api<{ assessment: ImportedAssessment }>("/ielts/imported/assess", {
+        method: "POST",
+        body: { section: selected.section, task_prompt: selected.task_prompt, response_text: attempt.response },
+      });
+      const assessedAttempt = { ...attempt, assessment: result.assessment };
+      const updated: ImportedTest = {
+        ...selected,
+        attempts: selected.attempts.map((item) => item.id === attempt.id ? assessedAttempt : item),
+      };
+      await updateSelected(updated);
+      setLatestAttempt(assessedAttempt);
+      setNotice("AI feedback saved locally. Only the task prompt and your response were sent to the configured AI provider; your PDF and audio files stayed on this device.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not assess this response.");
+    } finally {
+      setAssessing(false);
+    }
+  };
+
   const updateSession = (patch: Partial<TestSession>) => {
     if (!selected?.session) return;
     const updated = { ...selected, session: { ...selected.session, ...patch } };
@@ -333,6 +379,7 @@ export function IELTSImportedPractice() {
   const selectedDocument = selected?.documents[documentIndex];
   const selectedDocumentUrl = documentUrls[documentIndex];
   const isObjective = selected?.section === "reading" || selected?.section === "listening";
+  const latestSavedAttempt = latestAttempt ?? selected?.attempts[0] ?? null;
 
   return (
     <section className="mt-8 space-y-4 rounded-xl border border-border bg-surface p-4 sm:p-5">
@@ -361,6 +408,12 @@ export function IELTSImportedPractice() {
               <input type="number" min={1} max={180} value={duration} onChange={(event) => setDuration(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-border bg-surface px-3" />
             </label>
           </div>
+          {(section === "writing" || section === "speaking") && (
+            <label className="block text-sm">Task prompt / Speaking cue card (optional)
+              <textarea value={taskPrompt} onChange={(event) => setTaskPrompt(event.target.value)} rows={3} maxLength={6000} placeholder="Paste the task wording here if you may want AI feedback later." className="mt-1 w-full rounded-lg border border-border bg-surface p-3 text-sm" />
+              <span className="mt-1 block text-xs text-fg-muted">This remains local unless you later choose Request AI feedback. That action sends only this text and your written response to the configured AI provider.</span>
+            </label>
+          )}
           {(section === "reading" || section === "listening") && (
             <>
               <label className="block text-sm">Number of questions
@@ -476,6 +529,17 @@ export function IELTSImportedPractice() {
             </div>
           )}
 
+          {(selected.section === "writing" || selected.section === "speaking") && !selected.session && (
+            <label className="block text-sm font-medium">Task prompt for optional AI feedback
+              <textarea value={selected.task_prompt} onChange={(event) => {
+                const updated = { ...selected, task_prompt: event.target.value };
+                setSelected(updated);
+                setTests((current) => current.map((item) => item.id === updated.id ? updated : item));
+                void storeImportedTest(updated).catch((reason: unknown) => setError(reason instanceof Error ? reason.message : "Could not save the task prompt."));
+              }} rows={3} maxLength={6000} className="mt-2 w-full rounded-lg border border-border bg-surface p-3 text-sm leading-6" />
+            </label>
+          )}
+
           {selected.session && !isObjective && (
             <label className="block text-sm font-medium">{selected.section === "writing" ? "Your Writing response" : "Speaking notes / transcript"}
               <textarea value={selected.session.response} onChange={(event) => updateSession({ response: event.target.value })} rows={selected.section === "writing" ? 18 : 12} maxLength={30000} placeholder={selected.section === "writing" ? "Write your response here…" : "Record your response separately, or enter a transcript / notes here…"} className="mt-2 w-full rounded-lg border border-border bg-surface p-3 text-sm leading-6" />
@@ -497,6 +561,44 @@ export function IELTSImportedPractice() {
                 <p className="mt-2 text-lg font-semibold">Correct: {latestAttempt.score.correct} / {latestAttempt.score.marked} keyed answers</p>
               ) : (
                 <p className="mt-2 text-sm">No answer key was supplied, so Talorys saved your responses without inventing a score. Compare them with the publisher's answer key.</p>
+              )}
+            </div>
+          )}
+          {!selected.session && latestSavedAttempt && (selected.section === "writing" || selected.section === "speaking") && (
+            <div className="space-y-3 rounded-lg bg-muted p-3">
+              <h4 className="font-semibold">AI-assisted response feedback</h4>
+              <p className="text-xs text-fg-muted">
+                Optional. When requested, Talorys sends the task prompt and your response text to the configured AI provider.
+                Imported PDFs and recordings are not sent. This is practice feedback, not an official score.
+              </p>
+              {latestSavedAttempt.assessment ? (
+                <div className="space-y-3">
+                  <p className="text-sm">{latestSavedAttempt.assessment.disclaimer}</p>
+                  <p className="text-sm">{latestSavedAttempt.assessment.summary}</p>
+                  {typeof latestSavedAttempt.assessment.task_estimated_band === "number" && (
+                    <p className="text-lg font-semibold">Estimated single-task band: {latestSavedAttempt.assessment.task_estimated_band}</p>
+                  )}
+                  {latestSavedAttempt.assessment.assessed_criteria.map((criterion) => (
+                    <article key={criterion.name} className="rounded-lg border border-border bg-surface p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-sm">{criterion.name.replaceAll("_", " ")}</strong>
+                        <strong>{criterion.band === null ? "Not assessed" : criterion.band}</strong>
+                      </div>
+                      {criterion.evidence && <p className="mt-1 text-xs text-fg-muted">Evidence: {criterion.evidence}</p>}
+                      <p className="mt-2 text-sm">{criterion.reason}</p>
+                      <p className="mt-1 text-sm text-fg-muted">Improve: {criterion.improvement}</p>
+                    </article>
+                  ))}
+                  <ul className="list-disc pl-5 text-sm">
+                    {latestSavedAttempt.assessment.priority_improvements.map((item, index) => <li key={index}>{item}</li>)}
+                  </ul>
+                </div>
+              ) : (
+                <button type="button" disabled={assessing || latestSavedAttempt.response.trim().length < 30 || selected.task_prompt.trim().length < 10}
+                  onClick={() => void requestAiFeedback(latestSavedAttempt)}
+                  className="min-h-10 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-fg disabled:opacity-50">
+                  {assessing ? "Assessing response…" : "Request AI feedback"}
+                </button>
               )}
             </div>
           )}
