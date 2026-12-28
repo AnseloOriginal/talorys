@@ -245,7 +245,7 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
       if (criteria.some((item) => !normalizedResponse.includes(normalizeAnswer(item.evidence)))) {
         throw new AppError("AI_UNAVAILABLE", "The AI assessment included evidence that could not be verified in your response. Please retry the assessment.");
       }
-      const normalizedCriteria = expected.map((name) => byName.get(name)!);
+      const normalizedCriteria: Array<{ name: string; band: number | null; evidence: string; reason: string; improvement: string }> = expected.map((name) => byName.get(name)!);
       if (!isWriting) normalizedCriteria.push({
         name: "pronunciation", band: null, evidence: "",
         reason: "Pronunciation cannot be assessed from a text transcript; actual audio is required.",
