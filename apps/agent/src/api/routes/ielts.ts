@@ -219,18 +219,17 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
         signal: AbortSignal.timeout(45_000),
       });
       c.env.agent.services.usage.record(result.usage);
-      const parsed = parseJson(result.text) as Record<string, unknown>;
-      if (!Array.isArray(parsed.assessed_criteria) || typeof parsed.summary !== "string" || !Array.isArray(parsed.priority_improvements)) {
-        throw new AppError("AI_UNAVAILABLE", "The AI returned an incomplete assessment. Please try again.");
-      }
+      const parsedResult = assessmentSchema.safeParse(parseJson(result.text));
+      if (!parsedResult.success) throw new AppError("AI_UNAVAILABLE", "The AI assessment did not match the required scoring format. Please retry.");
+      const parsed = parsedResult.data;
       const expected = isWriting
         ? ["task_achievement_or_response", "coherence_and_cohesion", "lexical_resource", "grammatical_range_and_accuracy"]
         : ["fluency_and_coherence", "lexical_resource", "grammatical_range_and_accuracy"];
-      const criteria = parsed.assessed_criteria as Array<Record<string, unknown>>;
+      const criteria = parsed.assessed_criteria;
       const byName = new Map(criteria.map((item) => [item.name, item]));
-      const validBand = (value: unknown): value is number => typeof value === "number" && value >= 0 && value <= 9 && Number.isInteger(value * 2);
-      if (expected.some((name) => !byName.has(name)) || expected.some((name) => !validBand(byName.get(name)?.band))) {
-        throw new AppError("AI_UNAVAILABLE", "The AI assessment did not return all required IELTS criteria with valid half-band scores. Please retry.");
+      if (criteria.length !== expected.length || new Set(criteria.map((item) => item.name)).size !== expected.length ||
+          expected.some((name) => !byName.has(name))) {
+        throw new AppError("AI_UNAVAILABLE", "The AI assessment did not return each required IELTS criterion exactly once. Please retry.");
       }
       const normalizedCriteria = expected.map((name) => byName.get(name)!);
       if (!isWriting) normalizedCriteria.push({
