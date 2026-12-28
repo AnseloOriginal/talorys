@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock3, Download, ExternalLink, FilePlus2, Play, Save, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Clock3, ExternalLink, FilePlus2, Play, Save, Trash2 } from "lucide-react";
 
 type Section = "reading" | "listening" | "writing" | "speaking";
 type SourceFile = { name: string; type: string; blob: Blob };
@@ -258,7 +258,7 @@ export function IELTSImportedPractice() {
     }
   };
 
-  const importTest = async (event: React.FormEvent<HTMLFormElement>) => {
+  const importTest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setNotice(null);
