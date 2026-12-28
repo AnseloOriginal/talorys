@@ -21,6 +21,7 @@ import { bucketListRoutes } from "./routes/bucket-list";
 import { financeRoutes } from "./routes/finance";
 import { availabilityRoutes } from "./routes/availability";
 import { plannerRoutes } from "./routes/planner";
+import { ieltsRoutes } from "./routes/ielts";
 
 export interface AppEnv {
   Bindings: { agent: TalorysAgent; env: Env };
@@ -60,6 +61,7 @@ export function createApi() {
   app.route("/", dataRoutes);
   app.route("/", bucketListRoutes);
   app.route("/", financeRoutes);
+  app.route("/", ieltsRoutes);
   app.route("/", syncRoutes);
   app.route("/", productivityRoutes);
   app.route("/", availabilityRoutes);
