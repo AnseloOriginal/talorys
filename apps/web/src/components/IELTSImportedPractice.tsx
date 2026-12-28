@@ -128,7 +128,7 @@ export function markImportedAnswers(answers: AnswerMap, answerKey: string): { co
 
 function formatTime(seconds: number): string {
   const safe = Math.max(0, seconds);
-  return \`\${Math.floor(safe / 60).toString().padStart(2, "0")}:\${(safe % 60).toString().padStart(2, "0")}\`;
+  return `${Math.floor(safe / 60).toString().padStart(2, "0")}:${(safe % 60).toString().padStart(2, "0")}`;
 }
 
 function defaultDuration(section: Section): number {
@@ -308,7 +308,7 @@ export function IELTSImportedPractice() {
   };
 
   const removeTest = async (test: ImportedTest) => {
-    if (!window.confirm(\`Delete "\${test.title}" and its local files and attempts from this browser?\`)) return;
+    if (!window.confirm(`Delete "${test.title}" and its local files and attempts from this browser?`)) return;
     try {
       await deleteImportedTest(test.id);
       setTests((current) => current.filter((item) => item.id !== test.id));
@@ -403,7 +403,7 @@ export function IELTSImportedPractice() {
                     <span className="mt-0.5 block text-xs capitalize text-fg-muted">{SECTION_LABELS[test.section]} · {test.duration_minutes} min · {test.attempts.length} completed {test.session ? "· in progress" : ""}</span>
                     <span className="mt-1 block text-xs font-semibold text-accent">{test.session ? "Resume test" : "Open test"}</span>
                   </button>
-                  <button type="button" onClick={() => void removeTest(test)} aria-label={\`Delete \${test.title}\`} className="rounded-md p-2 text-fg-muted hover:bg-muted hover:text-fg"><Trash2 className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => void removeTest(test)} aria-label={`Delete ${test.title}`} className="rounded-md p-2 text-fg-muted hover:bg-muted hover:text-fg"><Trash2 className="h-4 w-4" /></button>
                 </li>
               ))}
             </ul>
@@ -435,7 +435,7 @@ export function IELTSImportedPractice() {
           {selected.documents.length > 1 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Choose imported PDF">
               {selected.documents.map((document, index) => (
-                <button key={document.name + index} type="button" onClick={() => setDocumentIndex(index)} aria-pressed={documentIndex === index} className={\`rounded-md border px-3 py-2 text-xs \${documentIndex === index ? "border-accent bg-muted font-semibold" : "border-border"}\`}>
+                <button key={document.name + index} type="button" onClick={() => setDocumentIndex(index)} aria-pressed={documentIndex === index} className={`rounded-md border px-3 py-2 text-xs ${documentIndex === index ? "border-accent bg-muted font-semibold" : "border-border"}`}>
                   {document.name}
                 </button>
               ))}
@@ -467,7 +467,7 @@ export function IELTSImportedPractice() {
                 {Array.from({ length: selected.question_count }, (_, index) => {
                   const number = String(index + 1);
                   return <label key={number} className="text-xs text-fg-muted">Question {number}
-                    <input value={selected.session?.answers[number] ?? ""} onChange={(event) => updateSession({ answers: { ...selected.session?.answers, [number]: event.target.value } })} maxLength={120} aria-label={\`Answer to question \${number}\`} className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-fg" />
+                    <input value={selected.session?.answers[number] ?? ""} onChange={(event) => updateSession({ answers: { ...selected.session?.answers, [number]: event.target.value } })} maxLength={120} aria-label={`Answer to question ${number}`} className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-fg" />
                   </label>;
                 })}
               </div>
@@ -506,7 +506,7 @@ export function IELTSImportedPractice() {
                 {selected.attempts.slice(0, 5).map((attempt) => (
                   <li key={attempt.id} className="flex flex-wrap justify-between gap-2">
                     <span>{new Date(attempt.completed_at).toLocaleString()}</span>
-                    <span>{attempt.score ? \`\${attempt.score.correct}/\${attempt.score.marked} keyed answers\` : "Saved · self-mark"}</span>
+                    <span>{attempt.score ? `${attempt.score.correct}/${attempt.score.marked} keyed answers` : "Saved · self-mark"}</span>
                   </li>
                 ))}
               </ul>
