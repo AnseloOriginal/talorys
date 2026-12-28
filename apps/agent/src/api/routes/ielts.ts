@@ -56,7 +56,9 @@ function parseJson(text: string): unknown {
 function publicContent(content: PracticeTest): Omit<PracticeTest, "questions"> & { questions: Omit<Question, "answer" | "accepted">[] } {
   return {
     ...content,
-    questions: content.questions.map(({ answer: _answer, accepted: _accepted, ...question }) => question),
+    questions: content.questions.map((question) =>
+      Object.fromEntries(Object.entries(question).filter(([key]) => key !== "answer" && key !== "accepted")) as Omit<Question, "answer" | "accepted">,
+    ),
   };
 }
 
