@@ -125,7 +125,7 @@ export function IELTSResourceLibrary() {
         <ShieldCheck className="h-5 w-5 text-fg-muted" aria-hidden />
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Filter official IELTS resources">
+      <div role="group" aria-label="Filter official IELTS resources" className="mt-4 flex gap-2 overflow-x-auto pb-1">
         {categories.map((item) => (
           <button
             key={item}
