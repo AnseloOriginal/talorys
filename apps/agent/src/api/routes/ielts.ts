@@ -51,7 +51,7 @@ const assessmentSchema = z.object({
   assessed_criteria: z.array(z.object({
     name: z.string().min(1).max(80),
     band: z.number().min(0).max(9).refine((value) => Number.isInteger(value * 2)),
-    evidence: z.string().max(500),
+    evidence: z.string().min(1).max(500),
     reason: z.string().min(5).max(1200),
     improvement: z.string().min(5).max(600),
   })).min(3).max(4),
@@ -122,7 +122,7 @@ ieltsRoutes.post("/ielts/tests/generate", async (c) => {
   const sectionGuidance: Record<typeof input.section, string> = {
     reading: "Create one original Academic Reading mini-practice with one academic-style passage and 10 objectively answerable questions. Use a balanced mix of multiple choice and short answer. Questions must test main ideas, detail, inference, writer claims and vocabulary in context. Every answer and explanation must be supported by the passage. Never use True/False/Not Given unless the distinction is unambiguous.",
     listening: "Create one original IELTS Listening mini-practice with a natural, coherent audio script and 10 questions. The script must contain all information needed. Use a mix of multiple choice and short-answer questions. Do not rely on sound effects, accents or pronunciation to make an answer possible. The browser may read the script aloud, so make it natural spoken English.",
-    writing: "Create ONE original IELTS Academic Writing task, either Task 1 (describe a chart/process/map; if Task 1, include a compact text-based data table in the prompt) or Task 2 (essay question). Set task_prompt with exact instructions and a suggested time. Do not provide a model answer or grading hints. questions must be an empty array.",
+    writing: "Create ONE original IELTS Academic Writing task. Task 1: describe a chart/table/process/map, include compact data or diagram details, allow about 20 minutes and state at least 150 words. Task 2: essay question, allow about 40 minutes and state at least 250 words. Clearly identify which task it is. Do not provide a model answer or grading hints. questions must be an empty array.",
     speaking: "Create an original IELTS Speaking simulation with Part 1, Part 2 cue card and Part 3 discussion prompts. Include one minute preparation and up to two minutes for Part 2. questions must be an empty array.",
   };
   const system = [
@@ -209,14 +209,14 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
       isWriting
         ? "Assess the one supplied IELTS Academic Writing task against four criteria: Task Achievement (Task 1) or Task Response (Task 2), Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy. Give each a band from 0 to 9 in 0.5 increments. Score task fulfilment accurately; a response that misses the task or is underdeveloped must not receive a high band merely for fluent grammar."
         : "This is a TEXT TRANSCRIPT of a speaking response, not audio. Assess only Fluency and Coherence as reflected in discourse organisation, Lexical Resource, and Grammatical Range and Accuracy. Do not include pronunciation in the scored criteria; the backend will show it as unassessed. Do not infer accent, pronunciation, pace, hesitation or audio fluency from text. Do not provide an overall Speaking band estimate.",
-      "For every assessed criterion, cite short exact evidence from the response and explain the band decision using descriptor-level reasoning. Identify the most consequential improvements. Be conservative where evidence is insufficient.",
+      "For every assessed criterion, quote a short exact substring from the candidate response as evidence; never invent or paraphrase a quotation. Explain the band decision using descriptor-level reasoning. Identify the most consequential improvements. Be conservative where evidence is insufficient.",
       "Use exact criterion names: writing uses task_achievement_or_response, coherence_and_cohesion, lexical_resource, grammatical_range_and_accuracy; speaking uses fluency_and_coherence, lexical_resource, grammatical_range_and_accuracy. Numeric bands must be 0–9 in 0.5 increments.",
       "Return JSON only: {assessed_criteria:[{name:string,band:number,evidence:string,reason:string,improvement:string}],summary:string,priority_improvements:string[]}. For speaking, return exactly the three text-assessable criteria; omit pronunciation because audio is required. Do not return an overall band.",
     ].join("\n\n");
     try {
       const result = await provider.generate({
         system,
-        messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text }) }],
+        messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text, response_word_count: input.response_text.trim().split(/\\s+/).filter(Boolean).length }) }],
         maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
         temperature: 0,
         responseFormat: "json_object",
@@ -234,6 +234,10 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
       if (criteria.length !== expected.length || new Set(criteria.map((item) => item.name)).size !== expected.length ||
           expected.some((name) => !byName.has(name))) {
         throw new AppError("AI_UNAVAILABLE", "The AI assessment did not return each required IELTS criterion exactly once. Please retry.");
+      }
+      const normalizedResponse = normalizeAnswer(input.response_text);
+      if (criteria.some((item) => !normalizedResponse.includes(normalizeAnswer(item.evidence)))) {
+        throw new AppError("AI_UNAVAILABLE", "The AI assessment included evidence that could not be verified in your response. Please retry the assessment.");
       }
       const normalizedCriteria = expected.map((name) => byName.get(name)!);
       if (!isWriting) normalizedCriteria.push({
