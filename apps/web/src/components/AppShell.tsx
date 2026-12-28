@@ -15,7 +15,7 @@ import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-sto
 
 type NavKey = Extract<MessageKey, `nav.${string}`> | "IELTS Coach";
 
-const NAV: readonly { to: string; label: NavKey; mobileLabel?: NavKey; icon: LucideIcon; desktopOnly?: boolean }[] = [
+const NAV: readonly { to: string; label: NavKey; mobileLabel?: Extract<MessageKey, `nav.${string}`>; icon: LucideIcon; desktopOnly?: boolean }[] = [
   { to: "/today", label: "nav.today", icon: House },
   { to: "/chat", label: "nav.chat", icon: MessageSquare },
   { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
@@ -168,7 +168,7 @@ export function AppShell() {
           {TABS.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} className={({ isActive }) => tabClass(isActive)}>
               <Icon className="h-5 w-5" />
-              <span className="max-w-full truncate">{t(label)}</span>
+              <span className="max-w-full truncate">{label === "IELTS Coach" ? label : t(label)}</span>
             </NavLink>
           ))}
           <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={tabClass(inOverflow || moreOpen)}>
