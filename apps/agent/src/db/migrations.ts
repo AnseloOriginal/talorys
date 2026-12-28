@@ -773,6 +773,30 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS tal_finance_planned_due ON tal_finance_planned_transactions(enabled, due_date)`,
     ],
   },
+  {
+    version: 24,
+    name: "IELTS practice tests and attempts",
+    statements: [
+      `CREATE TABLE IF NOT EXISTS tal_ielts_tests (
+        id TEXT PRIMARY KEY,
+        section TEXT NOT NULL CHECK (section IN ('reading','listening','writing','speaking')),
+        title TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_ielts_tests_created ON tal_ielts_tests(created_at DESC)`,
+      `CREATE TABLE IF NOT EXISTS tal_ielts_attempts (
+        id TEXT PRIMARY KEY,
+        test_id TEXT NOT NULL REFERENCES tal_ielts_tests(id) ON DELETE CASCADE,
+        section TEXT NOT NULL CHECK (section IN ('reading','listening','writing','speaking')),
+        answers_json TEXT NOT NULL,
+        score_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )`,
+      `CREATE INDEX IF NOT EXISTS tal_ielts_attempts_created ON tal_ielts_attempts(created_at DESC)`,
+      `CREATE INDEX IF NOT EXISTS tal_ielts_attempts_test ON tal_ielts_attempts(test_id, created_at DESC)`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
