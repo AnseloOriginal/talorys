@@ -216,7 +216,7 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
     try {
       const result = await provider.generate({
         system,
-        messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text, response_word_count: input.response_text.trim().split(/\\s+/).filter(Boolean).length }) }],
+        messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text, response_word_count: input.response_text.trim().split(/\s+/).filter(Boolean).length }) }],
         maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
         temperature: 0,
         responseFormat: "json_object",
