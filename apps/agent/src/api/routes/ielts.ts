@@ -147,6 +147,7 @@ ieltsRoutes.post("/ielts/tests/generate", async (c) => {
     const createdAt = new Date().toISOString();
     services.db.run("INSERT INTO tal_ielts_tests (id, section, title, content_json, created_at) VALUES (?, ?, ?, ?, ?)",
       id, input.section, content.title, JSON.stringify(content), createdAt);
+    services.db.run("DELETE FROM tal_ielts_tests WHERE id NOT IN (SELECT id FROM tal_ielts_tests ORDER BY created_at DESC LIMIT 50)");
     services.activity.record("ielts.test_generated", `Generated IELTS ${input.section} practice: ${content.title}`);
     return c.json({ test: { id, section: input.section, title: content.title, content: publicContent(content), created_at: createdAt } }, 201);
   } catch (error) {
@@ -173,10 +174,8 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
       return { question_id: question.id, submitted, correct_answer: question.answer, correct, explanation: question.explanation };
     });
     const raw = details.filter((item) => item.correct).length;
-    const band = row.section === "reading" ? readingBand(raw) : listeningBand(raw);
     score = {
       kind: "objective", raw_score: raw, total: test.questions.length,
-      estimated_band: test.questions.length === 40 ? band : null,
       practice_percentage: Math.round(raw / Math.max(1, test.questions.length) * 100),
       note: "This is a short practice set. It is not a full 40-question IELTS section, so no IELTS band is estimated.",
       details,
@@ -245,6 +244,7 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
   const id = crypto.randomUUID();
   db.run("INSERT INTO tal_ielts_attempts (id, test_id, section, answers_json, score_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
     id, row.id, row.section, JSON.stringify(input), JSON.stringify(score), createdAt);
+  db.run("DELETE FROM tal_ielts_attempts WHERE id NOT IN (SELECT id FROM tal_ielts_attempts ORDER BY created_at DESC LIMIT 200)");
   c.env.agent.services.activity.record("ielts.attempt_submitted", `Submitted IELTS ${row.section} practice: ${row.title}`);
   return c.json({ attempt: { id, test_id: row.id, section: row.section, score, created_at: createdAt } }, 201);
 });
