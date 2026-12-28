@@ -8,6 +8,7 @@ type Section = "reading" | "listening" | "writing" | "speaking";
 type Question = { id: string; prompt: string; type: "choice" | "short"; options?: string[] };
 type PracticeTest = { id: string; section: Section; title: string; content: { instructions: string[]; passage?: string; audio_script?: string; task_prompt?: string; speaking_parts?: {part:number;prompts:string[]}[]; questions: Question[] }; created_at: string };
 type Attempt = { id:string; test_id:string; section:Section; score: Record<string,unknown>; created_at:string };
+type TestSummary = { id:string; section:Section; title:string; created_at:string };
 const sections: {id:Section;label:string;description:string;icon:typeof BookOpen}[] = [
   {id:"reading",label:"Reading",description:"Academic passages and comprehension questions",icon:BookOpen},
   {id:"listening",label:"Listening",description:"Listen to an original spoken script and answer questions",icon:Headphones},
@@ -23,8 +24,10 @@ export default function IELTSPage() {
   const [answers,setAnswers]=useState<Record<string,string>>({});
   const [response,setResponse]=useState("");
   const [result,setResult]=useState<Record<string,unknown>|null>(null);
+  const [openingId,setOpeningId]=useState<string|null>(null);
+  const [openError,setOpenError]=useState<Error|null>(null);
   const qc=useQueryClient();
-  const history=useQuery({queryKey:["ielts-history"],queryFn:()=>api<{tests:PracticeTest[];attempts:Attempt[]}>("/ielts")});
+  const history=useQuery({queryKey:["ielts-history"],queryFn:()=>api<{tests:TestSummary[];attempts:Attempt[]}>("/ielts")});
   const generate=useMutation({
     mutationFn:()=>api<{test:PracticeTest}>("/ielts/tests/generate",{method:"POST",body:{section,difficulty,focus}}),
     onSuccess:r=>{setTest(r.test);setAnswers({});setResponse("");setResult(null);void qc.invalidateQueries({queryKey:["ielts-history"]});},
@@ -33,6 +36,7 @@ export default function IELTSPage() {
     mutationFn:()=>api<{attempt:Attempt}>(`/ielts/tests/${test!.id}/submit`,{method:"POST",body:{answers,response_text:response}}),
     onSuccess:r=>{setResult(r.attempt.score);void qc.invalidateQueries({queryKey:["ielts-history"]});},
   });
+  const openTest=async(id:string)=>{setOpeningId(id);setOpenError(null);try{const r=await api<{test:PracticeTest}>(`/ielts/tests/${id}`);setTest(r.test);setSection(r.test.section);setAnswers({});setResponse("");setResult(null);}catch(error){setOpenError(error instanceof Error?error:new Error(String(error)));}finally{setOpeningId(null);}};
   const current=sections.find(s=>s.id===section)!;
   const objective=section==="reading"||section==="listening";
   const canSubmit=objective?test?.content.questions.every(q=>(answers[q.id]??"").trim()):response.trim().length>0;
@@ -68,6 +72,6 @@ export default function IELTSPage() {
       {submit.isError&&<ErrorNotice error={submit.error} onRetry={()=>submit.mutate()}/>}
       {result&&<section className="space-y-3 rounded-xl border border-border bg-surface p-4"><h2 className="text-lg font-semibold">Assessment results</h2>{result.kind==="objective"?<><p className="text-2xl font-semibold">{String(result.raw_score)} / {String(result.total)}</p><p className="text-sm text-fg-muted">{String(result.practice_percentage)}% correct · {String(result.note)}</p>{scoreDetails.map(d=><article key={d.question_id} className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">{d.question_id}: {d.correct?"Correct":"Incorrect"}</p>{!d.correct&&<p className="mt-1">Answer: {d.correct_answer}</p>}<p className="mt-1 text-fg-muted">{d.explanation}</p></article>)}</>:<><p className="text-sm text-fg-muted">{String(result.disclaimer??"")}</p><p>{String(result.summary??"")}</p>{result.task_estimated_band!==null&&result.task_estimated_band!==undefined&&<p className="text-xl font-semibold">Estimated task band: {String(result.task_estimated_band)} <span className="text-xs font-normal text-fg-muted">(single task only)</span></p>}{Array.isArray(result.assessed_criteria)&&result.assessed_criteria.map((item,i)=>{const c=item as Record<string,unknown>;return <article key={i} className="rounded-lg bg-muted p-3"><div className="flex justify-between gap-2"><strong className="text-sm">{String(c.name).replaceAll("_"," ")}</strong><strong>{c.band===null?"Not assessed":String(c.band)}</strong></div><p className="mt-1 text-sm">{String(c.reason??"")}</p><p className="mt-1 text-xs text-fg-muted">Evidence: {String(c.evidence??"—")}</p><p className="mt-1 text-sm">Improve: {String(c.improvement??"")}</p></article>})}{Array.isArray(result.priority_improvements)&&<ul className="list-disc pl-5 text-sm">{(result.priority_improvements as string[]).map((v,i)=><li key={i}>{v}</li>)}</ul>}</>}</section>}
     </section>}
-    <section className="mt-8 rounded-xl border border-border bg-surface p-4"><h2 className="font-semibold">Recent practice</h2>{history.isLoading?<Spinner/>:history.isError?<ErrorNotice error={history.error} onRetry={()=>void history.refetch()}/>:!history.data?.attempts.length?<p className="mt-2 text-sm text-fg-muted">Your submitted practice attempts will appear here.</p>:<ul className="mt-3 divide-y divide-border">{history.data.attempts.map(a=><li key={a.id} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="capitalize">{a.section} · {new Date(a.created_at).toLocaleDateString()}</span><span className="text-fg-muted">{a.score.kind==="objective"?String(a.score.raw_score)+"/"+String(a.score.total):"AI assessed"}</span></li>)}</ul>}</section>
+    <section className="mt-8 space-y-5 rounded-xl border border-border bg-surface p-4"><div><h2 className="font-semibold">Saved practice sets</h2>{history.data?.tests.length?<ul className="mt-2 divide-y divide-border">{history.data.tests.map(item=><li key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><strong className="block truncate text-sm">{item.title}</strong><span className="text-xs capitalize text-fg-muted">{item.section} · {new Date(item.created_at).toLocaleDateString()}</span></span><Button size="sm" variant="outline" disabled={openingId===item.id} onClick={()=>void openTest(item.id)}>{openingId===item.id?"Opening…":"Open"}</Button></li>)}</ul>:<p className="mt-2 text-sm text-fg-muted">Generated practice sets will be saved here.</p>}{openError&&<div className="mt-2"><ErrorNotice error={openError} onRetry={()=>void history.refetch()}/></div>}</div><div><h2 className="font-semibold">Recent submissions</h2>{history.isLoading?<Spinner/>:history.isError?<ErrorNotice error={history.error} onRetry={()=>void history.refetch()}/>:!history.data?.attempts.length?<p className="mt-2 text-sm text-fg-muted">Your submitted practice attempts will appear here.</p>:<ul className="mt-2 divide-y divide-border">{history.data.attempts.map(a=><li key={a.id} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="capitalize">{a.section} · {new Date(a.created_at).toLocaleDateString()}</span><span className="text-fg-muted">{a.score.kind==="objective"?String(a.score.raw_score)+"/"+String(a.score.total):"AI assessed"}</span></li>)}</ul>}</div></section>
   </div>;
 }
