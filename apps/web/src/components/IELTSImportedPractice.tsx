@@ -178,7 +178,7 @@ export function IELTSImportedPractice() {
     setDocumentUrls(urls);
     setAudioUrl(recordingUrl);
     return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.forEach((url) => { URL.revokeObjectURL(url); });
       if (recordingUrl) URL.revokeObjectURL(recordingUrl);
     };
   }, [selected?.id]);
@@ -453,6 +453,7 @@ export function IELTSImportedPractice() {
           {audioUrl && selected.audio && (
             <div className="rounded-lg bg-muted p-3">
               <p className="mb-2 text-sm font-medium">Listening audio · {selected.audio.name}</p>
+              {/* biome-ignore lint/a11y/useMediaCaption: Imported recordings may not include a separate caption file; Talorys must not invent a transcript. */}
               <audio controls preload="metadata" src={audioUrl} className="w-full">Your browser cannot play this audio file.</audio>
             </div>
           )}
