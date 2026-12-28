@@ -53,6 +53,13 @@ function parseJson(text: string): unknown {
   catch { throw new AppError("AI_UNAVAILABLE", "The AI returned invalid JSON. Please generate or grade again."); }
 }
 
+function publicContent(content: PracticeTest): Omit<PracticeTest, "questions"> & { questions: Omit<Question, "answer" | "accepted">[] } {
+  return {
+    ...content,
+    questions: content.questions.map(({ answer: _answer, accepted: _accepted, ...question }) => question),
+  };
+}
+
 function normalizeAnswer(value: string): string {
   return value.normalize("NFKC").trim().toLocaleLowerCase().replace(/[.,!?;:'"()\[\]{}]/g, "").replace(/\s+/g, " ");
 }
@@ -81,7 +88,8 @@ ieltsRoutes.get("/ielts/tests/:id", (c) => {
     "SELECT * FROM tal_ielts_tests WHERE id = ?", c.req.param("id"),
   );
   if (!row) throw new AppError("NOT_FOUND", "Practice test not found.");
-  return c.json({ test: { id: row.id, section: row.section, title: row.title, content: JSON.parse(row.content_json), created_at: row.created_at } });
+  const content = JSON.parse(row.content_json) as PracticeTest;
+  return c.json({ test: { id: row.id, section: row.section, title: row.title, content: publicContent(content), created_at: row.created_at } });
 });
 
 ieltsRoutes.post("/ielts/tests/generate", async (c) => {
@@ -125,12 +133,20 @@ ieltsRoutes.post("/ielts/tests/generate", async (c) => {
       ((input.section === "reading" || input.section === "listening") && content.questions.length < 8)) {
       throw new AppError("AI_UNAVAILABLE", "The generated practice set did not meet the required IELTS structure. Please try again.");
     }
+    if (input.section === "reading" || input.section === "listening") {
+      const ids = content.questions.map((question) => question.id);
+      if (new Set(ids).size !== ids.length || content.questions.some((question) =>
+        question.type === "choice" && (!question.options || !question.options.some((option) => normalizeAnswer(option) === normalizeAnswer(question.answer)))
+      )) {
+        throw new AppError("AI_UNAVAILABLE", "The generated answer key or question identifiers were inconsistent. Please generate another set.");
+      }
+    }
     const id = crypto.randomUUID();
     const createdAt = new Date().toISOString();
     services.db.run("INSERT INTO tal_ielts_tests (id, section, title, content_json, created_at) VALUES (?, ?, ?, ?, ?)",
       id, input.section, content.title, JSON.stringify(content), createdAt);
     services.activity.record("ielts.test_generated", `Generated IELTS ${input.section} practice: ${content.title}`);
-    return c.json({ test: { id, section: input.section, title: content.title, content, created_at: createdAt } }, 201);
+    return c.json({ test: { id, section: input.section, title: content.title, content: publicContent(content), created_at: createdAt } }, 201);
   } catch (error) {
     services.usage.increment({ ai_errors: 1 });
     throw error;
