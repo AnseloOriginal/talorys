@@ -39,7 +39,7 @@ export default function IELTSPage() {
   const openTest=async(id:string)=>{setOpeningId(id);setOpenError(null);try{const r=await api<{test:PracticeTest}>(`/ielts/tests/${id}`);setTest(r.test);setSection(r.test.section);setAnswers({});setResponse("");setResult(null);}catch(error){setOpenError(error instanceof Error?error:new Error(String(error)));}finally{setOpeningId(null);}};
   const current=sections.find(s=>s.id===section)!;
   const objective=section==="reading"||section==="listening";
-  const canSubmit=objective?test?.content.questions.every(q=>(answers[q.id]??"").trim()):response.trim().length>0;
+  const canSubmit=objective?Boolean(test?.content.questions.some(q=>(answers[q.id]??"").trim())):response.trim().length>0;
   const scoreDetails=useMemo(()=>Array.isArray(result?.details)?result.details as {question_id:string;correct:boolean;correct_answer:string;explanation:string}[]:[],[result]);
   const speak=()=>{if(!test?.content.audio_script||!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(test.content.audio_script);utterance.rate=0.92;window.speechSynthesis.speak(utterance);};
   return <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
