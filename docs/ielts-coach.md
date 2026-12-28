@@ -91,9 +91,9 @@ Do not tune prompts against copyrighted exam content. Do not publish accuracy cl
 
 ## Official free resource library
 
-The IELTS Coach UI includes a curated directory of free official preparation resources from IELTS Partners, the British Council and IDP. It stores publisher names, descriptions, categories and canonical external links only. Selecting a resource opens the publisher's website in a new tab; the app does not scrape, download, mirror, embed, modify or redistribute their protected questions, PDFs, recordings, answer keys or trademarks.
+The IELTS Coach UI includes a curated directory of free official preparation resources from IELTS Partners, the British Council and IDP. It stores publisher names, descriptions, categories and canonical external links only. Selecting a resource opens the publisher's website in a new tab; Talorys does not crawl, scrape, mirror or automatically download protected questions, PDFs, recordings or answer keys.
 
-This is intentional. The IELTS Partners' copyright statement says website materials are owned or licensed by the partners, and permits personal, non-commercial use subject to notices and restrictions. It expressly prohibits republishing on another website, modification and commercial use without written permission. The resource directory therefore links to the source rather than importing protected content into Talorys. Any future local/offline copy requires an explicit licence or written permission covering that specific material and use.
+The IELTS Partners' copyright statement says website materials are owned or licensed by the partners. Personal, non-commercial use is subject to the copyright notice and any material-specific restrictions; republishing on another website, modifying materials or using them commercially may require written permission. The links below lead to the publishers, which control availability and access requirements.
 
 Official free resource links included in the app (reviewed 2026-12-28):
 - IELTS Academic sample test questions: https://www.ielts.org/take-a-test/preparation-resources/sample-test-questions/academic-test
@@ -105,4 +105,16 @@ Official free resource links included in the app (reviewed 2026-12-28):
 - Official IELTS scoring: https://ielts.org/take-a-test/your-results/ielts-scoring-in-detail
 - British Council assessment criteria: https://takeielts.britishcouncil.org/results/how-is-ielts-assessed
 
-Publishers control availability, geographic access, account requirements and future URL changes. Talorys should not imply that every linked resource is a full-length test or that third-party practice results are stored in Talorys.
+## Personal imported-test workspace
+
+The IELTS page also supports user-selected PDF practice papers and optional audio recordings for private, device-local practice.
+
+- Supported files: up to six PDFs (20 MB each) and one audio file (60 MB) per imported test.
+- Each imported set is assigned a section, time limit and (for Reading/Listening) question count. The test runner embeds the PDF, plays the selected audio file, displays a countdown and saves answers while the user works.
+- Imported documents, audio, answer keys and attempts are stored in a separate browser IndexedDB database. File bytes and imported answer content are not sent to the Talorys API or AI providers. Storage is local to that browser profile and device; clearing site data or using a different browser/device can remove or hide the imports.
+- Reading/Listening can be marked locally when the user provides a numbered answer key (one entry per line, e.g. `1 = B`). Only keyed answers are counted. This reports the correct count among the supplied key entries; it does not convert the result into an IELTS band.
+- Writing responses and Speaking notes/transcripts are saved locally. This import runner does not AI-grade them, record speech or assess pronunciation. The separate Talorys-generated practice flow continues to provide the existing AI-assisted feedback.
+- The runner does not extract text from PDFs, alter publisher files, fetch materials from official websites, or reproduce publisher-specific test interfaces. The user previews the original PDF in the browser and enters answers in Talorys' separate answer sheet.
+- Users are responsible for verifying they are permitted to make and store a personal copy of each file. The feature does not grant a licence or override publisher conditions. Only import material you are authorised to use.
+
+The test timer is an in-app practice aid, not an official IELTS test delivery environment. Imported-test results are personal practice records and must never be described as official IELTS scores or validated band estimates.
