@@ -265,3 +265,96 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
   c.env.agent.services.activity.record("ielts.attempt_submitted", `Submitted IELTS ${row.section} practice: ${row.title}`);
   return c.json({ attempt: { id, test_id: row.id, section: row.section, score, created_at: createdAt } }, 201);
 });
+
+
+const importedAssessmentInputSchema = z.object({
+  section: z.enum(["writing", "speaking"]),
+  task_prompt: z.string().trim().min(10).max(6_000),
+  response_text: z.string().trim().min(30).max(30_000),
+});
+
+ieltsRoutes.post("/ielts/imported/assess", async (c) => {
+  const input = await body(c, importedAssessmentInputSchema, 40 * 1024);
+  const services = c.env.agent.services;
+  const settings = services.settings.get();
+  const provider = await c.env.agent.resolveAIProvider("chat");
+  if (!provider) throw new AppError("AI_UNAVAILABLE", "Configure an AI provider before requesting imported-test feedback.");
+  if (!services.usage.reserveAi(settings.limits)) {
+    throw new AppError("AI_LIMIT_REACHED", "Your daily AI request limit has been reached. Your local attempt is still saved.");
+  }
+
+  const isWriting = input.section === "writing";
+  const system = [
+    "You are a cautious IELTS Academic practice assessor. You are NOT an official IELTS examiner and must not claim to provide an official score.",
+    "Apply the published IELTS public band descriptors consistently. Assess only evidence present in the candidate response; do not reward length, fancy vocabulary, memorised templates or unsupported claims.",
+    isWriting
+      ? "Assess the supplied single IELTS Academic Writing task against four criteria: Task Achievement (Task 1) or Task Response (Task 2), Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy. Give each a band from 0 to 9 in 0.5 increments. Consider the task wording, coverage, development and response_word_count. A short or underdeveloped answer may lack sufficient evidence; do not apply a simplistic automatic band penalty based on word count alone."
+      : "This is a TEXT TRANSCRIPT or written notes for a speaking practice response, not audio. Assess only Fluency and Coherence as reflected in discourse organisation, Lexical Resource, and Grammatical Range and Accuracy. Do not include pronunciation in the scored criteria; it will be shown as unassessed. Do not infer accent, pronunciation, pace, hesitation or spoken fluency from text. Do not provide an overall Speaking band estimate.",
+    "For every assessed criterion, quote a short exact substring from the candidate response as evidence; never invent or paraphrase a quotation. Explain the band decision using descriptor-level reasoning. Identify the most consequential improvements. Be conservative where evidence is insufficient.",
+    "Use exact criterion names: writing uses task_achievement_or_response, coherence_and_cohesion, lexical_resource, grammatical_range_and_accuracy; speaking uses fluency_and_coherence, lexical_resource, grammatical_range_and_accuracy. Numeric bands must be 0–9 in 0.5 increments.",
+    "Return JSON only: {assessed_criteria:[{name:string,band:number,evidence:string,reason:string,improvement:string}],summary:string,priority_improvements:string[]}. For speaking, return exactly the three text-assessable criteria; omit pronunciation because audio is required. Do not return an overall band.",
+  ].join("\n\n");
+
+  try {
+    const result = await provider.generate({
+      system,
+      messages: [{
+        role: "user",
+        content: JSON.stringify({
+          section: input.section,
+          task: input.task_prompt,
+          response: input.response_text,
+          response_word_count: input.response_text.split(/\s+/).filter(Boolean).length,
+        }),
+      }],
+      maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
+      temperature: 0,
+      responseFormat: "json_object",
+      signal: AbortSignal.timeout(45_000),
+    });
+    services.usage.record(result.usage);
+    const parsedResult = assessmentSchema.safeParse(parseJson(result.text));
+    if (!parsedResult.success) {
+      throw new AppError("AI_UNAVAILABLE", "The AI assessment did not match the required scoring format. Please retry.");
+    }
+    const expected = isWriting
+      ? ["task_achievement_or_response", "coherence_and_cohesion", "lexical_resource", "grammatical_range_and_accuracy"]
+      : ["fluency_and_coherence", "lexical_resource", "grammatical_range_and_accuracy"];
+    const criteria = parsedResult.data.assessed_criteria;
+    const byName = new Map(criteria.map((item) => [item.name, item] as const));
+    if (criteria.length !== expected.length || new Set(criteria.map((item) => item.name)).size !== expected.length ||
+        expected.some((name) => !byName.has(name))) {
+      throw new AppError("AI_UNAVAILABLE", "The AI assessment did not return each required IELTS criterion exactly once. Please retry.");
+    }
+    const normalizedResponse = normalizeAnswer(input.response_text);
+    if (criteria.some((item) => !normalizedResponse.includes(normalizeAnswer(item.evidence)))) {
+      throw new AppError("AI_UNAVAILABLE", "The AI assessment included evidence that could not be verified in your response. Please retry.");
+    }
+    const assessedCriteria: Array<{ name: string; band: number | null; evidence: string; reason: string; improvement: string }> =
+      expected.map((name) => byName.get(name)!);
+    if (!isWriting) assessedCriteria.push({
+      name: "pronunciation",
+      band: null,
+      evidence: "",
+      reason: "Pronunciation cannot be assessed from a text transcript; actual audio is required.",
+      improvement: "Use an audio-based assessment or a qualified speaking tutor for pronunciation feedback.",
+    });
+    const average = assessedCriteria.filter((item) => typeof item.band === "number")
+      .reduce((sum, item) => sum + Number(item.band), 0) / expected.length;
+    const assessment = {
+      kind: "ai_rubric",
+      assessed_criteria: assessedCriteria,
+      task_estimated_band: isWriting ? Math.round(average * 2) / 2 : null,
+      summary: parsedResult.data.summary,
+      priority_improvements: parsedResult.data.priority_improvements,
+      disclaimer: isWriting
+        ? "AI estimate for this single imported writing task only, not a full IELTS Writing section score or official result."
+        : "Transcript-based feedback only. Pronunciation and an overall IELTS Speaking band cannot be assessed without audio.",
+    };
+    services.activity.record("ielts.imported_assessed", `Requested imported IELTS ${input.section} feedback`);
+    return c.json({ assessment });
+  } catch (error) {
+    services.usage.increment({ ai_errors: 1 });
+    throw error;
+  }
+});
