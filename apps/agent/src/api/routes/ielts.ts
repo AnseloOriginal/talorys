@@ -47,6 +47,18 @@ const generatedTestSchema = z.object({
   })).max(20),
 });
 
+const assessmentSchema = z.object({
+  assessed_criteria: z.array(z.object({
+    name: z.string().min(1).max(80),
+    band: z.number().min(0).max(9).refine((value) => Number.isInteger(value * 2)),
+    evidence: z.string().max(500),
+    reason: z.string().min(5).max(1200),
+    improvement: z.string().min(5).max(600),
+  })).min(3).max(4),
+  summary: z.string().min(10).max(2500),
+  priority_improvements: z.array(z.string().min(5).max(500)).min(1).max(6),
+});
+
 function parseJson(text: string): unknown {
   const cleaned = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
   try { return JSON.parse(cleaned); }
