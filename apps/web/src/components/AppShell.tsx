@@ -66,7 +66,7 @@ export function AppShell() {
   const isChat = location.pathname.startsWith("/chat");
   // Chat titles itself after the open conversation.
   const section = location.pathname.startsWith("/settings") ? "nav.settings" : NAV.find((n) => location.pathname.startsWith(n.to))?.label;
-  usePageTitle(isChat || !section ? null : t(section));
+  usePageTitle(isChat || !section ? null : section === "IELTS Coach" ? section : t(section));
 
   const bell = (
     <button type="button"
