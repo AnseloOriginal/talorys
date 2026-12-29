@@ -797,6 +797,21 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS tal_ielts_attempts_test ON tal_ielts_attempts(test_id, created_at DESC)`,
     ],
   },
+  {
+    version: 25,
+    name: "allow any registered AI provider to store a key",
+    statements: [
+      // SQLite cannot drop a CHECK constraint, so the table is rebuilt. The API validates the id.
+      `ALTER TABLE tal_ai_provider_credentials RENAME TO tal_ai_provider_credentials_v16`,
+      `CREATE TABLE tal_ai_provider_credentials (
+        provider TEXT PRIMARY KEY,
+        ciphertext TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`,
+      `INSERT INTO tal_ai_provider_credentials SELECT provider, ciphertext, updated_at FROM tal_ai_provider_credentials_v16`,
+      `DROP TABLE tal_ai_provider_credentials_v16`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

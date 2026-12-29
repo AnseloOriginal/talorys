@@ -2,6 +2,27 @@
 
 All notable changes to Talorys are listed here. Versions match the `create-talorys` package.
 
+## Unreleased
+
+### Added
+
+- Anthropic Claude as an AI provider, through its native Messages API
+- A second fallback in Settings → AI
+
+### Changed
+
+- One tool loop for all providers; retries and fallback now apply to each model call
+- Fallback also covers rejected keys, missing models, rejected requests, empty replies and Workers AI errors
+- Retries and fallback calls count against the daily AI request limit
+- Changing a route's provider now fills in that provider's default model
+
+### Fixed
+
+- A rate limit after a tool had run ended the reply
+- Cut-off and empty streams were saved as complete replies
+- JSON mode was not sent to Workers AI
+- Model calls had no deadline
+
 ## 0.4.0 — 2026-12-16
 
 ### Added

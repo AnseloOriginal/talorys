@@ -116,8 +116,14 @@ added.
   tests and the opt-in Demo mode. It routes simple intents through the real tool
   pipeline.
 
-Adding a provider (OpenRouter, Gemini, …) means implementing `AIProvider` and
-selecting it in `TalorysAgent.aiProvider()`.
+Every real provider extends `BaseProvider` (`ai/base.ts`) and implements one
+method, `step`: a single model call that reports text, tool calls, usage and a
+finish reason. The shared loop runs the tools, and `ResilientAIProvider` retries
+or falls back per step, so a completed tool action is never repeated.
+
+To add a provider that speaks Chat Completions or the Anthropic Messages API, add
+its id and one `AI_PROVIDERS` entry in `packages/shared/src/schemas.ts`. A new
+protocol also needs an adapter and a branch in `ai/factory.ts`.
 
 Usage is additive per model step, including summaries and memory
 inference. Input and output tokens each preserve provider-reported values when

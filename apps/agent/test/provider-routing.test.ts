@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentEvent, AIProvider, ToolRequest, Usage } from "../src/ai/provider";
+import { BaseProvider, type StepEvent, type StepRequest } from "../src/ai/base";
+import type { ToolRequest, Usage } from "../src/ai/provider";
 import { ProviderRequestError } from "../src/ai/openai-compatible";
 import { AIProviderCredentials } from "../src/ai/credentials";
 import { ResilientAIProvider } from "../src/ai/router";
@@ -14,25 +15,31 @@ const usage: Usage = {
   cachedInputTokens: 0,
 };
 
-function provider(
-  id: string,
-  generate: AIProvider["generate"],
-  stream?: AIProvider["stream"],
-  generateWithTools?: AIProvider["generateWithTools"],
-): AIProvider {
-  return {
-    id,
-    model: `${id}-model`,
-    billable: true,
-    generate,
-    stream: stream ?? (async function* (): AsyncIterable<AgentEvent> {
-      yield { type: "text", delta: "ready" };
-    }),
-    generateWithTools: generateWithTools ?? (async function* (): AsyncIterable<AgentEvent> {
-      yield { type: "text", delta: "ready" };
-    }),
-  };
+type Step = () => AsyncIterable<StepEvent>;
+
+const answer = (text: string, used: Usage = usage): Step => async function* () {
+  yield { type: "usage", usage: used };
+  yield { type: "text", delta: text };
+  yield { type: "finish", reason: "stop", origin: "fake" };
+};
+
+class FakeProvider extends BaseProvider {
+  readonly billable = true;
+  readonly model: string;
+  constructor(readonly id: string, private readonly run: Step) {
+    super();
+    this.model = `${id}-model`;
+  }
+  step(_req: StepRequest): AsyncIterable<StepEvent> {
+    return this.run();
+  }
 }
+
+const provider = (id: string, run: Step) => new FakeProvider(id, run);
+// biome-ignore lint/correctness/useYield: a call that fails before producing anything
+const failing = (error: Error): Step => async function* () {
+  throw error;
+};
 
 describe("AI provider routing and retries", () => {
   it("routes planning requests to the project-planning capability", () => {
@@ -43,10 +50,10 @@ describe("AI provider routing and retries", () => {
 
   it("retries a transient failure even when no fallback provider is configured", async () => {
     let attempts = 0;
-    const primary = provider("groq", async () => {
+    const primary = provider("groq", async function* () {
       attempts++;
       if (attempts === 1) throw new ProviderRequestError("Groq is busy", 429, "groq");
-      return { text: "ready", usage };
+      yield* answer("ready")();
     });
     const router = new ResilientAIProvider([primary], 1, 100);
     const result = await router.generate({
@@ -60,10 +67,8 @@ describe("AI provider routing and retries", () => {
 
   it("switches to the configured fallback after transient failures are exhausted", async () => {
     const onFallback = vi.fn();
-    const primary = provider("gemini", async () => {
-      throw new ProviderRequestError("Gemini rate limit", 429, "gemini");
-    });
-    const fallback = provider("workers-ai", async () => ({ text: "fallback", usage: { ...usage, model: "@cf/test" } }));
+    const primary = provider("gemini", failing(new ProviderRequestError("Gemini rate limit", 429, "gemini")));
+    const fallback = provider("workers-ai", answer("fallback", { ...usage, model: "@cf/test" }));
     const router = new ResilientAIProvider([primary, fallback], 0, 100, onFallback);
     const result = await router.generate({
       system: "test",
@@ -75,17 +80,12 @@ describe("AI provider routing and retries", () => {
   });
 
   it("does not switch providers after a streaming response has started", async () => {
-    const fallback = provider("gemini", async () => ({ text: "must not run", usage }));
-    const fallbackRun = vi.spyOn(fallback, "generateWithTools");
-    const primary = provider(
-      "groq",
-      async () => ({ text: "unused", usage }),
-      undefined,
-      async function* (): AsyncIterable<AgentEvent> {
-        yield { type: "text", delta: "partial" };
-        throw new ProviderRequestError("connection dropped", 503, "groq");
-      },
-    );
+    const fallback = provider("gemini", answer("must not run"));
+    const fallbackRun = vi.spyOn(fallback, "step");
+    const primary = provider("groq", async function* () {
+      yield { type: "text", delta: "partial" };
+      throw new ProviderRequestError("connection dropped", 503, "groq");
+    });
     const router = new ResilientAIProvider([primary, fallback], 2, 100);
     const req: ToolRequest = {
       system: "test",

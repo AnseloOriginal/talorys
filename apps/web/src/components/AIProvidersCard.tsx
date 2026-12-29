@@ -1,21 +1,28 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { AICapability, AIProviderRoute, Settings } from "@talorys/shared";
+import {
+  AI_PROVIDER_IDS,
+  AI_PROVIDERS,
+  type AICapability,
+  type AIProviderId,
+  type AIProviderRoute,
+  EXTERNAL_AI_PROVIDER_IDS,
+  type ExternalAIProviderId,
+  type Settings,
+} from "@talorys/shared";
 import { Badge, Button, Input, Select } from "./ui";
 import { useApiMutation } from "../hooks/queries";
 import { api } from "../lib/api";
 
-type ProviderId = "workers-ai" | "groq" | "gemini";
 type ProviderStatus = {
-  credentials: Record<"groq" | "gemini", { configured: boolean; updated_at: string | null }>;
+  credentials: Record<ExternalAIProviderId, { configured: boolean; updated_at: string | null }>;
   credential_encryption_available: boolean;
 };
 
-const PROVIDERS: { id: ProviderId; label: string }[] = [
-  { id: "workers-ai", label: "Cloudflare Workers AI" },
-  { id: "groq", label: "Groq" },
-  { id: "gemini", label: "Google Gemini" },
-];
+const PROVIDER_OPTIONS = AI_PROVIDER_IDS.map((id) => <option key={id} value={id}>{AI_PROVIDERS[id].name}</option>);
+
+type Fallback = { provider: AIProviderId | ""; model: string };
+const fallbackSlots = (route: AIProviderRoute): Fallback[] => [0, 1].map((i) => route.fallback[i] ?? { provider: "", model: "" });
 
 const CAPABILITIES: { id: AICapability; label: string; description: string }[] = [
   { id: "chat", label: "General chat", description: "Normal conversations and assistant tool use." },
@@ -37,23 +44,18 @@ function CapabilityRoute({
   onSave: (route: AIProviderRoute) => void;
 }) {
   const [draft, setDraft] = useState<AIProviderRoute>(current);
-  const [fallbackProvider, setFallbackProvider] = useState<ProviderId | "">(
-    current.fallback[0]?.provider ?? "",
-  );
-  const [fallbackModel, setFallbackModel] = useState(current.fallback[0]?.model ?? "");
+  const [fallbacks, setFallbacks] = useState<Fallback[]>(() => fallbackSlots(current));
   useEffect(() => {
     setDraft(current);
-    setFallbackProvider(current.fallback[0]?.provider ?? "");
-    setFallbackModel(current.fallback[0]?.model ?? "");
+    setFallbacks(fallbackSlots(current));
   }, [current]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(current)
-    || fallbackProvider !== (current.fallback[0]?.provider ?? "")
-    || fallbackModel !== (current.fallback[0]?.model ?? "");
+    || JSON.stringify(fallbacks) !== JSON.stringify(fallbackSlots(current));
+  const incomplete = fallbacks.some((f) => f.provider && !f.model.trim());
+  const setFallback = (index: number, value: Fallback) => setFallbacks(fallbacks.map((f, i) => (i === index ? value : f)));
   const save = () => onSave({
     ...draft,
-    fallback: fallbackProvider && fallbackModel.trim()
-      ? [{ provider: fallbackProvider, model: fallbackModel.trim() }]
-      : [],
+    fallback: fallbacks.flatMap((f) => (f.provider && f.model.trim() ? [{ provider: f.provider, model: f.model.trim() }] : [])),
   });
   return (
     <div className="space-y-3 border-b border-border px-4 py-4 last:border-b-0">
@@ -64,8 +66,12 @@ function CapabilityRoute({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1.5 text-xs text-fg-muted">
           Primary provider
-          <Select value={draft.provider} onChange={(e) => setDraft({ ...draft, provider: e.target.value as ProviderId })}>
-            {PROVIDERS.map((provider) => <option key={provider.id} value={provider.id}>{provider.label}</option>)}
+          <Select value={draft.provider} onChange={(e) => {
+            const provider = e.target.value as AIProviderId;
+            // A model ID only means something to its own provider.
+            setDraft({ ...draft, provider, model: provider === current.provider ? current.model : AI_PROVIDERS[provider].defaultModel });
+          }}>
+            {PROVIDER_OPTIONS}
           </Select>
         </label>
         <label className="block space-y-1.5 text-xs text-fg-muted">
@@ -83,23 +89,29 @@ function CapabilityRoute({
           <Input type="number" min={100} max={10000} step={100} value={draft.retryDelayMs} onChange={(e) => setDraft({ ...draft, retryDelayMs: Math.min(10000, Math.max(100, Number(e.target.value) || 100)) })} />
         </label>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block space-y-1.5 text-xs text-fg-muted">
-          Fallback provider
-          <Select value={fallbackProvider} onChange={(e) => setFallbackProvider(e.target.value as ProviderId | "")}>
-            <option value="">No fallback</option>
-            <option value="workers-ai">Cloudflare Workers AI</option>
-            <option value="groq">Groq</option>
-            <option value="gemini">Google Gemini</option>
-          </Select>
-        </label>
-        <label className="block space-y-1.5 text-xs text-fg-muted">
-          Fallback model ID
-          <Input value={fallbackModel} onChange={(e) => setFallbackModel(e.target.value)} maxLength={160} disabled={!fallbackProvider} placeholder="Fallback model" />
-        </label>
-      </div>
+      {fallbacks.map((fallback, index) => {
+        const label = index === 0 ? "Fallback" : "Second fallback";
+        return (
+          <div key={index} className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1.5 text-xs text-fg-muted">
+              {label} provider
+              <Select value={fallback.provider} onChange={(e) => {
+                const provider = e.target.value as AIProviderId | "";
+                setFallback(index, { provider, model: provider ? AI_PROVIDERS[provider].defaultModel : "" });
+              }}>
+                <option value="">No fallback</option>
+                {PROVIDER_OPTIONS}
+              </Select>
+            </label>
+            <label className="block space-y-1.5 text-xs text-fg-muted">
+              {label} model ID
+              <Input value={fallback.model} onChange={(e) => setFallback(index, { ...fallback, model: e.target.value })} maxLength={160} disabled={!fallback.provider} placeholder="Fallback model" />
+            </label>
+          </div>
+        );
+      })}
       <div className="flex justify-end">
-        <Button size="sm" variant="outline" disabled={!dirty || !draft.model.trim() || (!!fallbackProvider && !fallbackModel.trim())} onClick={save}>Save routing</Button>
+        <Button size="sm" variant="outline" disabled={!dirty || !draft.model.trim() || incomplete} onClick={save}>Save routing</Button>
       </div>
     </div>
   );
@@ -112,7 +124,7 @@ function ProviderCredential({
   placeholder,
   testModelPlaceholder,
 }: {
-  provider: "groq" | "gemini";
+  provider: ExternalAIProviderId;
   label: string;
   configured: boolean;
   placeholder: string;
@@ -178,30 +190,26 @@ export function AIProvidersCard({ settings }: { settings: Settings }) {
     <section className="overflow-hidden rounded-xl border border-border bg-surface">
       <div className="border-b border-border px-5 py-4">
         <h3 className="text-sm font-semibold">AI providers and routing</h3>
-        <p className="mt-1 text-xs leading-5 text-fg-muted">Configure Groq and Gemini keys, then choose a provider and model independently for each capability. Temporary congestion is retried before the fallback is used.</p>
+        <p className="mt-1 text-xs leading-5 text-fg-muted">Add API keys for the providers you use, then choose a provider and model independently for each capability. Temporary failures are retried before a fallback is used.</p>
       </div>
       {status.data && !status.data.credential_encryption_available && (
         <p className="border-b border-border bg-warning-soft px-5 py-3 text-xs text-fg-muted">Credential encryption is not set up on this deployment. Run the Talorys installer update before saving external API keys.</p>
       )}
       <div className="grid gap-3 p-4 sm:grid-cols-2">
-        <ProviderCredential
-          provider="groq"
-          label="Groq"
-          configured={status.data?.credentials.groq.configured ?? false}
-          placeholder="Paste Groq API key"
-          testModelPlaceholder="e.g. openai/gpt-oss-120b"
-        />
-        <ProviderCredential
-          provider="gemini"
-          label="Google Gemini"
-          configured={status.data?.credentials.gemini.configured ?? false}
-          placeholder="Paste Gemini API key"
-          testModelPlaceholder="e.g. gemini-3.5-flash-lite"
-        />
+        {EXTERNAL_AI_PROVIDER_IDS.map((id) => (
+          <ProviderCredential
+            key={id}
+            provider={id}
+            label={AI_PROVIDERS[id].name}
+            configured={status.data?.credentials[id]?.configured ?? false}
+            placeholder={AI_PROVIDERS[id].keyPlaceholder ?? "Paste API key"}
+            testModelPlaceholder={`e.g. ${AI_PROVIDERS[id].defaultModel}`}
+          />
+        ))}
       </div>
       <div className="border-t border-border px-5 py-3">
         <h4 className="text-sm font-semibold">Capability routing</h4>
-        <p className="mt-1 text-xs text-fg-muted">Fallback only occurs for temporary failures. Once a response or tool action starts, Talorys keeps that provider for the turn to prevent duplicate actions.</p>
+        <p className="mt-1 text-xs text-fg-muted">A fallback also takes over when a key is rejected, a model is missing or a quota is used up. Completed tool actions are never repeated.</p>
       </div>
       {status.isLoading ? <div className="p-5 text-sm text-fg-muted">Loading provider settings…</div> : (
         <div className="divide-y divide-border">

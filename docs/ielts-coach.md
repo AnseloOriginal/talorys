@@ -62,7 +62,7 @@ Every generated practice item must be original, unambiguous, answerable from its
 ## Architecture
 
 - Cloudflare Durable Object SQLite stores generated tests and attempts.
-- Existing Talorys provider routing (Workers AI, Groq, Gemini) is reused.
+- Existing Talorys provider routing (Workers AI, Groq, Gemini, Claude) is reused.
 - Existing daily AI request budget is reserved before every generation or grading call.
 - Objective answer marking is deterministic; AI is not asked to grade objective items.
 - Browser speech synthesis is a convenience for listening-script playback, not an authentic IELTS recording.

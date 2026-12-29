@@ -25,10 +25,11 @@ Initial providers:
 - Cloudflare Workers AI (existing)
 - Groq
 - Google Gemini
+- Anthropic Claude
 
 Provider credentials are entered through Settings → AI, encrypted at rest using a dedicated Worker secret, never returned to the client and never included in backup exports. The owner may independently select provider and model for chat, project/task planning, daily planning, scheduled routines, memory checks and event classification.
 
-Each capability has its own provider/model, retry policy and ordered fallback list. Retries use bounded exponential backoff with jitter and a maximum elapsed-time/request cap. Retry only transient failures (429, 5xx, network/timeouts); do not retry invalid credentials, invalid requests or unsupported models. Provider switching must be visible in activity/usage logs and respect the owner's explicit consent to send relevant context to connected providers.
+Each capability has its own provider/model, retry policy and ordered fallback list. Retries use bounded exponential backoff with jitter and a maximum elapsed-time/request cap. Retry only transient failures (429, 5xx, network/timeouts); do not retry invalid credentials, invalid requests or unsupported models; move straight to the next fallback. Provider switching must be visible in activity/usage logs and respect the owner's explicit consent to send relevant context to connected providers.
 
 Usage accounting records provider, model, capability, retries, failures and usage receipts. Preserve existing Cloudflare-specific neuron estimates without pretending external provider usage is Cloudflare usage.
 

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { AI_PROVIDERS, type AIProviderId } from "@talorys/shared";
 import { AppError } from "../api/errors";
 
 export interface ModelMessage {
@@ -59,8 +60,7 @@ export type AgentEvent =
   | { type: "usage"; usage: Usage };
 
 /**
- * Provider abstraction. Workers AI is the only production provider in the MVP;
- * others (OpenRouter, Gemini, ...) can implement this interface later.
+ * What features use. Real providers extend `BaseProvider` and only implement one model call.
  */
 export interface AIProvider {
   readonly id: string;
@@ -71,17 +71,61 @@ export interface AIProvider {
   generateWithTools(req: ToolRequest): AsyncIterable<AgentEvent>;
 }
 
+export type ErrorKind =
+  | "rate_limit" | "overloaded" | "network" | "timeout" | "empty" | "unknown"
+  | "auth" | "quota" | "model_missing" | "too_large" | "bad_request" | "truncated"
+  | "refusal" | "cancelled" | "fatal";
+
+/** Worth another attempt at the same provider. */
+export function isTransient(kind: ErrorKind): boolean {
+  return ["rate_limit", "overloaded", "network", "timeout", "empty", "unknown"].includes(kind);
+}
+
+/** Nothing else should be tried: the owner stopped, Talorys's own limit, or the model declined. */
+export function isFinal(kind: ErrorKind): boolean {
+  return kind === "cancelled" || kind === "fatal" || kind === "refusal";
+}
+
+function kindOfStatus(status: number): ErrorKind {
+  if (status === 0) return "network";
+  if (status === 401 || status === 403) return "auth";
+  if (status === 402) return "quota";
+  if (status === 404) return "model_missing";
+  if (status === 408) return "timeout";
+  if (status === 413) return "too_large";
+  if (status === 425 || status === 429) return "rate_limit";
+  if (status >= 500) return "overloaded";
+  return "bad_request";
+}
+
 export class ProviderRequestError extends Error {
-  readonly retryable: boolean;
+  readonly kind: ErrorKind;
   constructor(
     message: string,
     readonly status: number,
     readonly providerId: string,
+    kind?: ErrorKind,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "ProviderRequestError";
-    this.retryable = status === 0 || status === 408 || status === 425 || status === 429 || status >= 500;
+    this.kind = kind ?? kindOfStatus(status);
   }
+  get retryable(): boolean {
+    return isTransient(this.kind);
+  }
+}
+
+const appErrorKinds = new WeakMap<AppError, ErrorKind>();
+
+export function errorKind(error: unknown): ErrorKind {
+  if (error instanceof ProviderRequestError) return error.kind;
+  if (error instanceof AppError) {
+    if (error.code === "AI_QUOTA_EXHAUSTED") return "quota";
+    if (error.code !== "AI_UNAVAILABLE") return "fatal";
+    return appErrorKinds.get(error) ?? "unknown";
+  }
+  return error instanceof Error && error.name === "AbortError" ? "cancelled" : "unknown";
 }
 
 /** Rough token estimate (≈4 chars/token) from text or an accumulated character count. */
@@ -122,42 +166,50 @@ export function estimatedUsage(provider: Pick<AIProvider, "model" | "billable">,
 /**
  * Maps Workers AI failures onto stable application errors.
  * 4006: daily free allocation exhausted. 3040 / 429: capacity or rate limits.
+ * Workers AI reports no HTTP status, so anything unrecognised counts as transient.
  */
 export function classifyAiError(error: unknown): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof ProviderRequestError) return classifyProviderError(error);
   const message = errorMessage(error);
   const lower = message.toLowerCase();
-  if (lower.includes("4006") || lower.includes("free allocation") || lower.includes("neurons")) {
+  const has = (...parts: string[]) => parts.some((part) => lower.includes(part));
+  const make = (kind: ErrorKind, text: string) => {
+    const appError = new AppError("AI_UNAVAILABLE", text);
+    appErrorKinds.set(appError, kind);
+    return appError;
+  };
+  if (has("4006", "free allocation", "neurons")) {
     return new AppError(
       "AI_QUOTA_EXHAUSTED",
       "Your Cloudflare account has used its Workers AI allocation for today. Tasks, notes, memories and reminders keep working; chat will resume when the quota resets.",
     );
   }
-  if (lower.includes("3040") || lower.includes("capacity") || lower.includes("429") || lower.includes("rate limit") || lower.includes("too many")) {
-    return new AppError("AI_UNAVAILABLE", "Workers AI is busy right now. Please try again in a moment.");
-  }
-  if (lower.includes("5007") || lower.includes("no such model") || lower.includes("model not found")) {
-    return new AppError("AI_UNAVAILABLE", "The configured AI model is not available. Choose another model in Settings.");
-  }
-  if (lower.includes("abort")) {
-    return new AppError("AI_UNAVAILABLE", "The response was cancelled.");
-  }
+  if (has("3040", "capacity", "429", "rate limit", "too many")) return make("rate_limit", "Workers AI is busy right now. Please try again in a moment.");
+  if (has("5007", "no such model", "model not found")) return make("model_missing", "The configured AI model is not available. Choose another model in Settings.");
+  if (has("abort")) return make("cancelled", "The response was cancelled.");
   console.error("Workers AI error", message);
-  return new AppError("AI_UNAVAILABLE", "The AI model could not respond. Please try again.");
+  const kind: ErrorKind = has("context window", "too large", "3006") ? "too_large" : has("5006", "invalid input") ? "bad_request" : "unknown";
+  return make(kind, "The AI model could not respond. Please try again.");
 }
 
 function classifyProviderError(error: ProviderRequestError): AppError {
-  const name = error.providerId === "groq" ? "Groq" : error.providerId === "gemini" ? "Gemini" : error.providerId;
-  const { status } = error;
+  const name = AI_PROVIDERS[error.providerId as AIProviderId]?.label ?? error.providerId;
+  const { status, kind } = error;
   const message =
-    status === 429 ? `${name} is rate limiting requests. Please try again in a moment.`
-    : status === 401 || status === 403 ? `${name} rejected the API key. Check it in Settings → AI.`
-    : status === 404 ? `${name} could not find the configured model. Choose another model in Settings → AI.`
-    : status === 0 ? `Could not reach ${name}. Please try again.`
+    kind === "rate_limit" ? `${name} is rate limiting requests. Please try again in a moment.`
+    : kind === "auth" ? `${name} rejected the API key. Check it in Settings → AI.`
+    : kind === "model_missing" ? `${name} could not find the configured model. Choose another model in Settings → AI.`
+    : kind === "network" ? `The connection to ${name} failed or ended early. Please try again.`
+    : kind === "timeout" ? `${name} took too long to respond. Please try again.`
+    : kind === "empty" ? `${name} returned an empty reply. Please try again.`
+    : kind === "truncated" ? `${name} ran out of output space before finishing. Raise the reply limit in Settings.`
+    : kind === "refusal" ? `${name} declined to answer this request.`
     : `${name} could not respond (HTTP ${status}). Please try again.`;
   console.error("AI provider error", error.message);
-  return new AppError("AI_UNAVAILABLE", message);
+  const appError = new AppError("AI_UNAVAILABLE", message);
+  appErrorKinds.set(appError, kind);
+  return appError;
 }
 
 function errorMessage(error: unknown): string {

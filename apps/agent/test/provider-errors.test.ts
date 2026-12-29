@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { OpenAICompatibleProvider, ProviderRequestError } from "../src/ai/openai-compatible";
-import { type AIProvider, classifyAiError, type ToolRequest } from "../src/ai/provider";
+import { BaseProvider, type StepEvent } from "../src/ai/base";
+import { classifyAiError, type ToolRequest } from "../src/ai/provider";
 import { ResilientAIProvider } from "../src/ai/router";
 import { AppError } from "../src/api/errors";
 
@@ -50,11 +51,23 @@ describe("OpenAI-compatible providers", () => {
   });
 
   it("uses the fallback when the Workers AI allocation is exhausted", async () => {
-    const make = (id: string, generate: AIProvider["generate"]) => ({ id, model: id, billable: true, generate }) as AIProvider;
-    const primary = vi.fn(async (): Promise<never> => {
+    const make = (id: string, step: () => AsyncIterable<StepEvent>) => new (class extends BaseProvider {
+      readonly id = id;
+      readonly model = id;
+      readonly billable = true;
+      step = step;
+    })();
+    const primary = vi.fn();
+    // biome-ignore lint/correctness/useYield: a call that fails before producing anything
+    const exhausted = async function* (): AsyncIterable<StepEvent> {
+      primary();
       throw new AppError("AI_QUOTA_EXHAUSTED", "used up");
-    });
-    const router = new ResilientAIProvider([make("workers-ai", primary), make("groq", async () => ({ text: "ok" }) as never)], 2, 100);
+    };
+    const works = async function* (): AsyncIterable<StepEvent> {
+      yield { type: "usage", usage: {} as never };
+      yield { type: "text", delta: "ok" };
+    };
+    const router = new ResilientAIProvider([make("workers-ai", exhausted), make("groq", works)], 2, 100);
     expect((await router.generate(request)).text).toBe("ok");
     expect(primary).toHaveBeenCalledTimes(1);
   });

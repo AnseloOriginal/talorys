@@ -1,4 +1,4 @@
-import { type HealthReport, TALORYS_VERSION, type UsageReport, WEB_SEARCH_KEY_SECRETS, WEB_SEARCH_PROVIDER_NAMES, settingsUpdateSchema } from "@talorys/shared";
+import { EXTERNAL_AI_PROVIDER_IDS, type HealthReport, TALORYS_VERSION, type UsageReport, WEB_SEARCH_KEY_SECRETS, WEB_SEARCH_PROVIDER_NAMES, settingsUpdateSchema } from "@talorys/shared";
 import { ValidationError } from "../errors";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -8,7 +8,7 @@ import { schemaVersion } from "../../db/migrations";
 import { exportData, importData } from "../../services/backup";
 import { WORKERS_AI_PRICING } from "../../ai/pricing";
 import { checkForUpdate } from "../../services/update-check";
-import { OpenAICompatibleProvider } from "../../ai/openai-compatible";
+import { externalProvider } from "../../ai/factory";
 
 export const systemRoutes = new Hono<AppEnv>();
 
@@ -89,7 +89,7 @@ systemRoutes.get("/ai-providers", (c) => {
 });
 
 systemRoutes.put("/ai-providers/:provider", async (c) => {
-  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const provider = z.enum(EXTERNAL_AI_PROVIDER_IDS).parse(c.req.param("provider"));
   const { api_key } = await body(c, z.object({ api_key: z.string().min(12).max(512) }));
   const s = c.env.agent.services;
   await s.aiCredentials.set(provider, api_key);
@@ -98,7 +98,7 @@ systemRoutes.put("/ai-providers/:provider", async (c) => {
 });
 
 systemRoutes.delete("/ai-providers/:provider", (c) => {
-  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const provider = z.enum(EXTERNAL_AI_PROVIDER_IDS).parse(c.req.param("provider"));
   const s = c.env.agent.services;
   s.aiCredentials.delete(provider);
   s.activity.record("ai.provider_key_deleted", `Deleted ${provider} API credentials`);
@@ -106,15 +106,12 @@ systemRoutes.delete("/ai-providers/:provider", (c) => {
 });
 
 systemRoutes.post("/ai-providers/:provider/test", async (c) => {
-  const provider = z.enum(["groq", "gemini"]).parse(c.req.param("provider"));
+  const provider = z.enum(EXTERNAL_AI_PROVIDER_IDS).parse(c.req.param("provider"));
   const { model } = await body(c, z.object({ model: z.string().trim().min(1).max(160) }));
   const s = c.env.agent.services;
   const apiKey = await s.aiCredentials.get(provider);
   if (!apiKey) throw new ValidationError(`${provider} API key has not been configured.`);
-  const baseUrl = provider === "groq"
-    ? "https://api.groq.com/openai/v1"
-    : "https://generativelanguage.googleapis.com/v1beta/openai";
-  const ai = new OpenAICompatibleProvider(provider, model, apiKey, baseUrl);
+  const ai = externalProvider(provider, model, apiKey);
   try {
     const result = await ai.generate({
       system: "You are testing an API connection. Reply with the exact word READY.",

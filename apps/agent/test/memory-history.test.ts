@@ -439,7 +439,7 @@ describe("migration from the previous schema", () => {
       for (const statement of MIGRATIONS.filter((m) => m.version > 3).flatMap((m) => m.statements)) {
         const droppedTable = statement.match(/\bDROP\s+TABLE(?:\s+IF\s+EXISTS)?\s+([a-z_][a-z0-9_]*)/i);
         if (droppedTable) {
-          expect(["tal_sync_mutations_legacy", "tal_sync_tombstones_legacy"]).toContain(droppedTable[1]);
+          expect(["tal_sync_mutations_legacy", "tal_sync_tombstones_legacy", "tal_ai_provider_credentials_v16"]).toContain(droppedTable[1]);
         }
       }
     });

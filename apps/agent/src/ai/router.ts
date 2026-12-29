@@ -1,37 +1,45 @@
-import { AppError } from "../api/errors";
-import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "./provider";
-import { ProviderRequestError } from "./provider";
+import { BaseProvider, type StepEvent, type StepRequest } from "./base";
+import { type ErrorKind, errorKind, isFinal, isTransient, ProviderRequestError, type Usage } from "./provider";
 
-function retryable(error: unknown): boolean {
-  if (error instanceof ProviderRequestError) return error.retryable;
-  if (error instanceof AppError && error.code === "AI_UNAVAILABLE") {
-    const message = error.message.toLowerCase();
-    return ["busy", "capacity", "429", "rate limit", "too many", "timeout", "temporarily", "network"].some((part) => message.includes(part));
-  }
-  return error instanceof TypeError;
+const MAX_DELAY_MS = 15_000;
+
+export interface RouterOptions {
+  /** Records an extra attempt against the daily budget; false when it is spent. */
+  reserveAttempt?: () => boolean;
+  onExtraUsage?: (usage: Usage) => void;
+  /** Deadline for one attempt. */
+  timeoutMs?: number;
 }
 
-/** Retrying this provider is pointless until tomorrow, but another one can still answer. */
-function quotaExhausted(error: unknown): boolean {
-  return error instanceof AppError && error.code === "AI_QUOTA_EXHAUSTED";
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done);
+  });
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Bounded transient retries followed by an explicitly configured provider fallback chain. */
-export class ResilientAIProvider implements AIProvider {
+/**
+ * Retries and falls back one model call at a time, so a failure after a tool has run never repeats
+ * the tool. Nothing is retried once text from that call has reached the owner.
+ */
+export class ResilientAIProvider extends BaseProvider {
   readonly id: string;
   readonly model: string;
   readonly billable: boolean;
 
   constructor(
-    private readonly providers: AIProvider[],
+    private readonly providers: BaseProvider[],
     private readonly retries: number,
     private readonly retryDelayMs: number,
     private readonly onFallback?: (from: string, to: string, reason: string) => void,
+    private readonly options: RouterOptions = {},
   ) {
+    super();
     const primary = providers[0];
     if (!primary) throw new Error("At least one AI provider is required.");
     this.id = primary.id;
@@ -39,65 +47,88 @@ export class ResilientAIProvider implements AIProvider {
     this.billable = primary.billable;
   }
 
-  private async call<T>(operation: (provider: AIProvider) => Promise<T>): Promise<T> {
+  protected override extraUsage(usage: Usage): void {
+    this.options.onExtraUsage?.(usage);
+  }
+
+  async *step(req: StepRequest): AsyncIterable<StepEvent> {
     let lastError: unknown;
-    for (let providerIndex = 0; providerIndex < this.providers.length; providerIndex++) {
-      const provider = this.providers[providerIndex]!;
+    let attempted = false;
+    const afterTools = req.messages.some((m) => m.role === "tool");
+
+    for (let index = req.session.provider ?? 0; index < this.providers.length; index++) {
+      const provider = this.providers[index]!;
       for (let attempt = 0; attempt <= this.retries; attempt++) {
-        try {
-          return await operation(provider);
-        } catch (error) {
-          lastError = error;
-          if (quotaExhausted(error) && providerIndex < this.providers.length - 1) break;
-          if (!retryable(error)) throw error;
-          if (attempt < this.retries) {
-            const exponential = Math.min(15_000, this.retryDelayMs * 2 ** attempt);
-            const jitter = Math.floor(Math.random() * Math.max(100, exponential * 0.2));
-            await delay(exponential + jitter);
-          }
-        }
-      }
-      const next = this.providers[providerIndex + 1];
-      if (next) this.onFallback?.(provider.id, next.id, lastError instanceof Error ? lastError.message : String(lastError));
-    }
-    throw lastError ?? new AppError("AI_UNAVAILABLE", "No configured AI provider could respond.");
-  }
+        if (attempted && this.options.reserveAttempt && !this.options.reserveAttempt()) throw lastError;
+        attempted = true;
 
-  generate(req: GenerateRequest): Promise<{ text: string; usage: Usage }> {
-    return this.call((provider) => provider.generate(req));
-  }
+        const deadline = new AbortController();
+        const timeoutMs = this.options.timeoutMs ?? (req.stream ? 180_000 : 90_000);
+        const timeout = new ProviderRequestError(`${provider.id} did not respond in ${timeoutMs} ms`, 408, provider.id);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const expired = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(timeout);
+            deadline.abort();
+          }, timeoutMs);
+        });
+        expired.catch(() => {});
 
-  async *stream(req: GenerateRequest): AsyncIterable<AgentEvent> {
-    yield* this.generateWithTools({ ...req, tools: [], maxIterations: 1, toolBudgetExhausted: () => true });
-  }
-
-  async *generateWithTools(req: ToolRequest): AsyncIterable<AgentEvent> {
-    let lastError: unknown;
-    for (let providerIndex = 0; providerIndex < this.providers.length; providerIndex++) {
-      const provider = this.providers[providerIndex]!;
-      for (let attempt = 0; attempt <= this.retries; attempt++) {
         let visible = false;
+        let produced = false;
+        const held: StepEvent[] = [];
+        const events = provider.step({
+          ...req,
+          signal: req.signal ? AbortSignal.any([req.signal, deadline.signal]) : deadline.signal,
+        })[Symbol.asyncIterator]();
         try {
-          for await (const event of provider.generateWithTools(req)) {
-            // Never retry or switch providers after text or a tool action has reached the owner.
-            if (event.type === "text" || event.type === "tool-start" || event.type === "tool-end") visible = true;
-            yield event;
+          while (true) {
+            // Racing covers a provider that ignores the abort signal.
+            const next = await Promise.race([events.next(), expired]);
+            if (next.done) break;
+            const event = next.value;
+            if (event.type === "text") {
+              produced = true;
+              visible ||= req.stream;
+              yield event;
+            } else if (event.type === "usage") yield event;
+            else {
+              // Held back until the call succeeds, so a failed attempt leaves no tool calls behind.
+              produced ||= event.type === "tool-call";
+              held.push(event);
+            }
           }
+          if (deadline.signal.aborted) throw timeout;
+          if (!req.signal?.aborted) {
+            const reason = held.find((e) => e.type === "finish")?.reason;
+            if (req.responseFormat && reason === "length") throw new ProviderRequestError(`${provider.id} cut off its JSON`, 200, provider.id, "truncated");
+            if (!produced && reason === "refusal") throw new ProviderRequestError(`${provider.id} declined`, 200, provider.id, "refusal");
+            // An empty answer after tools ran is fine: the work is done.
+            if (!produced && !afterTools) throw new ProviderRequestError(`${provider.id} returned an empty reply`, 200, provider.id, "empty");
+          }
+          req.session.provider = index;
+          yield* held;
           return;
         } catch (error) {
-          lastError = error;
-          if (!visible && quotaExhausted(error) && providerIndex < this.providers.length - 1) break;
-          if (visible || !retryable(error)) throw error;
+          lastError = deadline.signal.aborted && !req.signal?.aborted ? timeout : error;
+          const kind: ErrorKind = errorKind(lastError);
+          if (visible || req.signal?.aborted || isFinal(kind)) throw lastError;
+          if (!isTransient(kind)) break;
+          const retryAfter = lastError instanceof ProviderRequestError ? (lastError.retryAfterMs ?? 0) : 0;
+          if (retryAfter > MAX_DELAY_MS && index < this.providers.length - 1) break;
           if (attempt < this.retries) {
-            const exponential = Math.min(15_000, this.retryDelayMs * 2 ** attempt);
+            const exponential = Math.min(MAX_DELAY_MS, this.retryDelayMs * 2 ** attempt);
             const jitter = Math.floor(Math.random() * Math.max(100, exponential * 0.2));
-            await delay(exponential + jitter);
+            await delay(Math.max(exponential + jitter, Math.min(retryAfter, MAX_DELAY_MS)), req.signal);
+            if (req.signal?.aborted) throw lastError;
           }
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
         }
       }
-      const next = this.providers[providerIndex + 1];
+      const next = this.providers[index + 1];
       if (next) this.onFallback?.(provider.id, next.id, lastError instanceof Error ? lastError.message : String(lastError));
     }
-    throw lastError ?? new AppError("AI_UNAVAILABLE", "No configured AI provider could respond.");
+    throw lastError;
   }
 }

@@ -1,3 +1,4 @@
+import { EXTERNAL_AI_PROVIDER_IDS, type ExternalAIProviderId } from "@talorys/shared";
 import { AppError } from "../api/errors";
 import type { Database } from "../db/database";
 
@@ -7,7 +8,7 @@ const encoder = new TextEncoder();
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const fromB64url = (text: string) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
-export type ExternalAIProvider = "groq" | "gemini";
+export type ExternalAIProvider = ExternalAIProviderId;
 
 /** Per-installation encrypted API credentials; key material is supplied only as a Worker secret. */
 export class AIProviderCredentials {
@@ -79,10 +80,10 @@ export class AIProviderCredentials {
 
   status(): Record<ExternalAIProvider, { configured: boolean; updated_at: string | null }> {
     const rows = this.db.all<{ provider: ExternalAIProvider; updated_at: string }>(`SELECT provider, updated_at FROM tal_ai_provider_credentials`);
-    return {
-      groq: (() => { const row = rows.find((item) => item.provider === "groq"); return { configured: !!row, updated_at: row?.updated_at ?? null }; })(),
-      gemini: (() => { const row = rows.find((item) => item.provider === "gemini"); return { configured: !!row, updated_at: row?.updated_at ?? null }; })(),
-    };
+    return Object.fromEntries(EXTERNAL_AI_PROVIDER_IDS.map((provider) => {
+      const row = rows.find((item) => item.provider === provider);
+      return [provider, { configured: !!row, updated_at: row?.updated_at ?? null }];
+    })) as Record<ExternalAIProvider, { configured: boolean; updated_at: string | null }>;
   }
 
   delete(provider: ExternalAIProvider): void {

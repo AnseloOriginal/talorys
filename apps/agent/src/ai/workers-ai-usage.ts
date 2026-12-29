@@ -8,11 +8,13 @@ export interface StepMeter {
   cached?: number;
   /** Text and reasoning characters seen in raw responses, including output the SDK dropped on an error. */
   outputChars?: number;
+  /** False while a stream has not said it is finished. */
+  completed?: boolean;
 }
 
 interface RawChunk {
   response?: unknown;
-  choices?: { delta?: { content?: unknown; reasoning_content?: unknown } }[];
+  choices?: { finish_reason?: unknown; delta?: { content?: unknown; reasoning_content?: unknown } }[];
   usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; prompt_tokens_details?: { cached_tokens?: unknown } };
 }
 
@@ -22,6 +24,7 @@ function capture(meter: StepMeter, response: unknown): void {
   for (const text of [chunk?.response, delta?.content, delta?.reasoning_content]) {
     if (typeof text === "string") meter.outputChars = (meter.outputChars ?? 0) + text.length;
   }
+  if (chunk?.choices?.[0]?.finish_reason) meter.completed = true;
   const usage = chunk?.usage;
   if (!usage) return;
   meter.input = tokenCount(usage.prompt_tokens) ?? meter.input;
@@ -30,7 +33,7 @@ function capture(meter: StepMeter, response: unknown): void {
 }
 
 /** Observe before workers-ai-provider turns missing usage fields into reported zeroes. */
-export function meteredBinding(binding: Ai, steps: StepMeter[]): Ai {
+export function meteredBinding(binding: Ai, steps: StepMeter[], jsonMode = false): Ai {
   return new Proxy(binding, {
     get(target, key) {
       if (key !== "run") {
@@ -44,6 +47,7 @@ export function meteredBinding(binding: Ai, steps: StepMeter[]): Ai {
           inputEstimate: estimateTokens(JSON.stringify({ messages: inputs.messages, tools: inputs.tools })),
         };
         steps.push(meter);
+        if (jsonMode) args[1] = { ...(args[1] as object), response_format: { type: "json_object" } } as typeof args[1];
         const response = await target.run(...args);
         if (!(response instanceof ReadableStream)) {
           capture(meter, response);
@@ -51,13 +55,20 @@ export function meteredBinding(binding: Ai, steps: StepMeter[]): Ai {
         }
         const decoder = new TextDecoder();
         let observing = true;
+        meter.completed = false;
         const parser = createParser({
           maxBufferSize: 1024 * 1024,
           onError: (error) => {
-            if (error.type === "max-buffer-size-exceeded") observing = false;
+            if (error.type === "max-buffer-size-exceeded") {
+              observing = false;
+              meter.completed = undefined;
+            }
           },
           onEvent: ({ data }) => {
-            if (data === "[DONE]") return;
+            if (data === "[DONE]") {
+              meter.completed = true;
+              return;
+            }
             try { capture(meter, JSON.parse(data)); } catch { /* Accounting must not change inference parsing. */ }
           },
         });

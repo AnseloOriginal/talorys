@@ -1,144 +1,94 @@
-import { z } from "zod";
-import type { AgentEvent, AIProvider, GenerateRequest, ToolRequest, Usage } from "./provider";
-import { estimateTokens, modelUsage, ProviderRequestError, tokenCount, tokens } from "./provider";
+import { BaseProvider, type FinishReason, type StepEvent, type StepRequest, toolSchema, type TurnMessage } from "./base";
+import { errorText, postJson } from "./http";
+import { estimateTokens, modelUsage, ProviderRequestError, tokenCount, tokens, type Usage } from "./provider";
+import { sseData } from "./sse";
 
 export { ProviderRequestError };
 
 type OpenAIMessage = Record<string, unknown>;
 type ToolCallDraft = { index: number; id: string; name: string; arguments: string; extraContent?: unknown };
+type RawUsage = { prompt_tokens?: unknown; completion_tokens?: unknown };
 
-function usageFrom(
-  model: string,
-  input: unknown,
-  output: unknown,
-  fallbackInput: string | number,
-  fallbackOutput: string | number,
-): Usage {
-  const inputTokens = tokenCount(input);
-  const outputTokens = tokenCount(output);
-  return modelUsage(
-    model,
-    true,
-    tokens(inputTokens, estimateTokens(fallbackInput)),
-    tokens(outputTokens, estimateTokens(fallbackOutput)),
-  );
+function finishReason(raw: unknown): FinishReason {
+  if (raw === "length") return "length";
+  if (raw === "content_filter") return "refusal";
+  return raw === "tool_calls" ? "tool" : "stop";
 }
 
-function errorText(value: unknown, fallback: string): string {
-  // Gemini wraps HTTP error bodies in an array.
-  if (Array.isArray(value)) return errorText(value[0], fallback);
-  if (value && typeof value === "object") {
-    const row = value as { error?: { message?: unknown }; message?: unknown };
-    if (typeof row.error?.message === "string") return row.error.message.slice(0, 1000);
-    if (typeof row.message === "string") return row.message.slice(0, 1000);
-  }
-  return fallback;
-}
-
-async function* sseData(response: Response): AsyncGenerator<string> {
-  if (!response.body) throw new Error("The AI provider returned an empty stream.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let data: string[] = [];
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let newline = buffer.indexOf("\n");
-      while (newline >= 0) {
-        let line = buffer.slice(0, newline);
-        buffer = buffer.slice(newline + 1);
-        if (line.endsWith("\r")) line = line.slice(0, -1);
-        if (!line) {
-          if (data.length) {
-            const frame = data.join("\n");
-            data = [];
-            yield frame;
-          }
-        } else if (line.startsWith("data:")) {
-          data.push(line.slice(5).trimStart());
-        }
-        newline = buffer.indexOf("\n");
-      }
-    }
-    buffer += decoder.decode();
-    if (buffer.startsWith("data:")) data.push(buffer.slice(5).trimStart());
-    if (data.length) yield data.join("\n");
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-/**
- * Groq and Gemini expose OpenAI-compatible Chat Completions endpoints.
- * This adapter intentionally uses fetch rather than adding large SDK dependencies to the Worker.
- */
-export class OpenAICompatibleProvider implements AIProvider {
+/** Chat Completions endpoints (Groq, Gemini and similar). Uses fetch to keep SDKs out of the Worker. */
+export class OpenAICompatibleProvider extends BaseProvider {
   readonly billable = true;
 
   constructor(
-    readonly id: "groq" | "gemini",
+    readonly id: string,
     readonly model: string,
     private readonly apiKey: string,
     private readonly baseUrl: string,
-  ) {}
-
-  private async post(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
-    let response: Response;
-    try {
-      response = await fetch(`${this.baseUrl.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${this.apiKey}`,
-          "content-type": "application/json",
-          accept: body.stream === true ? "text/event-stream" : "application/json",
-        },
-        body: JSON.stringify(body),
-        signal,
-      });
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      throw new ProviderRequestError(
-        error instanceof Error ? error.message : "Could not reach the AI provider.",
-        0,
-        this.id,
-      );
-    }
-    if (!response.ok) {
-      let detail = "";
-      try { detail = errorText(await response.json(), response.statusText); }
-      catch { detail = response.statusText; }
-      throw new ProviderRequestError(
-        `${this.id} returned HTTP ${response.status}: ${detail}`,
-        response.status,
-        this.id,
-      );
-    }
-    return response;
+  ) {
+    super();
   }
 
-  async generate(req: GenerateRequest): Promise<{ text: string; usage: Usage }> {
-    const input = [req.system, ...req.messages.map((message) => message.content)].join("\n");
-    const response = await this.post({
+  private messages(system: string, history: TurnMessage[]): OpenAIMessage[] {
+    const origin = `${this.id}:${this.model}`;
+    return [
+      { role: "system", content: system },
+      ...history.flatMap((message): OpenAIMessage[] => {
+        if (message.role === "tool") return message.results.map((r) => ({ role: "tool", tool_call_id: r.id, content: r.content }));
+        if (message.role === "user" || !message.toolCalls) return [{ role: message.role, content: message.content }];
+        return [{
+          role: "assistant",
+          content: message.content || null,
+          tool_calls: message.toolCalls.map((call) => ({
+            id: call.id,
+            type: "function",
+            function: { name: call.name, arguments: JSON.stringify(call.input ?? {}) },
+            // Gemini's thought signature lives here; it only means something to the model that made it.
+            ...(message.origin === origin && call.providerData !== undefined ? { extra_content: call.providerData } : {}),
+          })),
+        }];
+      }),
+    ];
+  }
+
+  async *step(req: StepRequest): AsyncIterable<StepEvent> {
+    const messages = this.messages(req.system, req.messages);
+    const body: Record<string, unknown> = {
       model: this.model,
-      messages: [{ role: "system", content: req.system }, ...req.messages],
+      messages,
       max_tokens: req.maxOutputTokens,
       temperature: req.temperature,
+      stream: req.stream,
+      ...(req.stream ? { stream_options: { include_usage: true } } : {}),
       ...(req.responseFormat ? { response_format: { type: req.responseFormat } } : {}),
-      stream: false,
-    }, req.signal);
+    };
+    if (req.tools.length) {
+      body.tools = req.tools.map((tool) => ({
+        type: "function",
+        function: { name: tool.name, description: tool.description, parameters: toolSchema(tool.inputSchema) },
+      }));
+      body.tool_choice = req.toolChoice;
+    }
+
+    const response = await postJson(this.id, `${this.baseUrl.replace(/\/$/, "")}/chat/completions`, { authorization: `Bearer ${this.apiKey}` }, body, req.signal);
+    const input = messages.map((message) => String(message.content ?? "")).join("\n");
+    const usage = (raw: RawUsage | undefined, output: string | number): StepEvent => {
+      const counted: Usage = modelUsage(
+        this.model,
+        true,
+        tokens(tokenCount(raw?.prompt_tokens), estimateTokens(input)),
+        tokens(tokenCount(raw?.completion_tokens), estimateTokens(output)),
+      );
+      return { type: "usage", usage: counted };
+    };
+
+    if (req.stream) yield* this.readStream(response, usage);
+    else yield* this.readJson(response, usage);
+  }
+
+  private async *readJson(response: Response, usage: (raw: RawUsage | undefined, output: string) => StepEvent): AsyncIterable<StepEvent> {
     const result = await response.json() as {
-      choices?: Array<{
-        finish_reason?: unknown;
-        message?: {
-          content?: unknown;
-          refusal?: unknown;
-          reasoning_content?: unknown;
-        };
-      }>;
-      usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+      choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown; refusal?: unknown; reasoning_content?: unknown } }>;
+      usage?: RawUsage;
     };
     const choice = result.choices?.[0];
     const message = choice?.message;
@@ -153,86 +103,42 @@ export class OpenAICompatibleProvider implements AIProvider {
             return item.type === "text" && typeof item.text === "string" ? item.text : "";
           }).join("")
         : "";
+    yield usage(result.usage, text);
     if (!text.trim()) {
-      const messageKeys = message && typeof message === "object" ? Object.keys(message).join(",") : "missing";
-      const finishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason : "unknown";
-      const contentType = raw === null ? "null" : Array.isArray(raw) ? "array" : typeof raw;
+      const reasoning = typeof message?.reasoning_content === "string" ? message.reasoning_content.length : 0;
       const refusal = typeof message?.refusal === "string" ? message.refusal.slice(0, 160) : "";
-      const reasoningLength = typeof message?.reasoning_content === "string" ? message.reasoning_content.length : 0;
-      const completionTokens = typeof result.usage?.completion_tokens === "number" ? result.usage.completion_tokens : "unknown";
-      throw new Error(
-        `The ${this.id} model "${this.model}" returned no message text (finish_reason=${finishReason}, content_type=${contentType}, completion_tokens=${completionTokens}, reasoning_chars=${reasoningLength}, message_fields=${messageKeys}${refusal ? `, refusal=${refusal}` : ""}).`,
+      throw new ProviderRequestError(
+        `The ${this.id} model "${this.model}" returned no message text (finish_reason=${String(choice?.finish_reason ?? "unknown")}, reasoning_chars=${reasoning}${refusal ? `, refusal=${refusal}` : ""}).`,
+        200,
+        this.id,
+        refusal ? "refusal" : "empty",
       );
     }
-    return {
-      text,
-      usage: usageFrom(this.model, result.usage?.prompt_tokens, result.usage?.completion_tokens, input, text),
-    };
+    yield { type: "text", delta: text };
+    yield { type: "finish", reason: finishReason(choice?.finish_reason), origin: `${this.id}:${this.model}` };
   }
 
-  async *stream(req: GenerateRequest): AsyncIterable<AgentEvent> {
-    yield* this.generateWithTools({
-      ...req,
-      tools: [],
-      maxIterations: 1,
-      toolBudgetExhausted: () => true,
-    });
-  }
-
-  async *generateWithTools(req: ToolRequest): AsyncIterable<AgentEvent> {
-    const messages: OpenAIMessage[] = [
-      { role: "system", content: req.system },
-      ...req.messages.map((message) => ({ role: message.role, content: message.content })),
-    ];
-    const toolsByName = new Map(req.tools.map((tool) => [tool.name, tool]));
-
-    for (let step = 0; step < req.maxIterations; step++) {
-      if (step > 0 && req.reserveNextStep && !req.reserveNextStep()) break;
-      if (req.signal?.aborted) throw new DOMException("The request was cancelled.", "AbortError");
-
-      const allowTools = req.tools.length > 0 && step < req.maxIterations - 1 && !req.toolBudgetExhausted();
-      const requestBody: Record<string, unknown> = {
-        model: this.model,
-        messages,
-        max_tokens: req.maxOutputTokens,
-        temperature: req.temperature,
-        stream: true,
-        stream_options: { include_usage: true },
-      };
-      if (allowTools) {
-        requestBody.tools = req.tools.map((tool) => ({
-          type: "function",
-          function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: z.toJSONSchema(tool.inputSchema),
-          },
-        }));
-        requestBody.tool_choice = "auto";
-      }
-
-      const response = await this.post(requestBody, req.signal);
-      let assistantText = "";
-      let outputChars = 0;
-      let usageInput: unknown;
-      let usageOutput: unknown;
-      const calls = new Map<number, ToolCallDraft>();
-
+  private async *readStream(response: Response, usage: (raw: RawUsage | undefined, output: number) => StepEvent): AsyncIterable<StepEvent> {
+    let outputChars = 0;
+    let rawUsage: RawUsage | undefined;
+    let reason: unknown;
+    let done = false;
+    const calls = new Map<number, ToolCallDraft>();
+    try {
       for await (const frame of sseData(response)) {
-        if (frame === "[DONE]") break;
+        if (frame === "[DONE]") {
+          done = true;
+          break;
+        }
         let event: {
           choices?: Array<{
+            finish_reason?: unknown;
             delta?: {
               content?: unknown;
-              tool_calls?: Array<{
-                index?: number;
-                id?: string;
-                extra_content?: unknown;
-                function?: { name?: string; arguments?: string };
-              }>;
+              tool_calls?: Array<{ index?: number; id?: string; extra_content?: unknown; function?: { name?: string; arguments?: string } }>;
             };
           }>;
-          usage?: { prompt_tokens?: unknown; completion_tokens?: unknown };
+          usage?: RawUsage;
           error?: { message?: unknown; code?: unknown };
         };
         try { event = JSON.parse(frame) as typeof event; }
@@ -242,11 +148,10 @@ export class OpenAICompatibleProvider implements AIProvider {
           const code = typeof event.error.code === "number" ? event.error.code : 502;
           throw new ProviderRequestError(`${this.id} stream failed: ${errorText(event, "unknown error")}`, code, this.id);
         }
-        usageInput = event.usage?.prompt_tokens ?? usageInput;
-        usageOutput = event.usage?.completion_tokens ?? usageOutput;
+        rawUsage = event.usage ?? rawUsage;
+        reason = event.choices?.[0]?.finish_reason ?? reason;
         const delta = event.choices?.[0]?.delta;
         if (typeof delta?.content === "string" && delta.content) {
-          assistantText += delta.content;
           outputChars += delta.content.length;
           yield { type: "text", delta: delta.content };
         }
@@ -262,65 +167,27 @@ export class OpenAICompatibleProvider implements AIProvider {
           calls.set(index, draft);
         }
       }
-
-      const orderedCalls = [...calls.values()].sort((a, b) => a.index - b.index);
-      const callText = orderedCalls.map((call) => JSON.stringify({ name: call.name, arguments: call.arguments })).join("");
-      outputChars += callText.length;
-      const inputText = messages.map((message) => String(message.content ?? "")).join("\n");
-      yield {
-        type: "usage",
-        usage: usageFrom(this.model, usageInput, usageOutput, `${req.system}\n${inputText}`, outputChars),
-      };
-
-      if (!orderedCalls.length) break;
-
-      // The assistant call and its tool result must carry the same id.
-      for (const call of orderedCalls) call.id ||= `${this.id}_${step}_${call.index}`;
-
-      messages.push({
-        role: "assistant",
-        content: assistantText || null,
-        tool_calls: orderedCalls.map((call) => ({
-          id: call.id,
-          type: "function",
-          function: { name: call.name, arguments: call.arguments },
-          // Gemini's thought signature lives here and must be sent back unchanged.
-          ...(call.extraContent !== undefined ? { extra_content: call.extraContent } : {}),
-        })),
-      });
-
-      for (const call of orderedCalls) {
-        const { id } = call;
-        let input: unknown;
-        try { input = JSON.parse(call.arguments || "{}"); }
-        catch {
-          const message = "The model returned invalid JSON for this tool call.";
-          yield { type: "tool-start", id, name: call.name, input: call.arguments };
-          yield { type: "tool-end", id, name: call.name, output: null, error: message };
-          messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify({ error: message }) });
-          continue;
-        }
-        yield { type: "tool-start", id, name: call.name, input };
-        const tool = toolsByName.get(call.name);
-        if (!tool) {
-          const message = `The requested tool “${call.name}” is not available.`;
-          yield { type: "tool-end", id, name: call.name, output: null, error: message };
-          messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify({ error: message }) });
-          continue;
-        }
-        try {
-          const output = await tool.execute(input, id);
-          yield { type: "tool-end", id, name: call.name, output };
-          let serialized = "";
-          try { serialized = JSON.stringify(output); }
-          catch { serialized = String(output); }
-          messages.push({ role: "tool", tool_call_id: id, content: serialized.slice(0, 20_000) });
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          yield { type: "tool-end", id, name: call.name, output: null, error: message };
-          messages.push({ role: "tool", tool_call_id: id, content: JSON.stringify({ error: message }) });
-        }
-      }
+      if (!done && !reason) throw new ProviderRequestError(`${this.id} stream ended before the reply was finished`, 0, this.id);
+    } catch (error) {
+      // The request was processed, so what it used is recorded even though it failed.
+      yield usage(rawUsage, outputChars);
+      throw error;
     }
+
+    const ordered = [...calls.values()].sort((a, b) => a.index - b.index);
+    yield usage(rawUsage, outputChars + ordered.map((c) => JSON.stringify({ name: c.name, arguments: c.arguments })).join("").length);
+    // Call ids must be unique across the turn, so generated ones carry a random part.
+    const prefix = `${this.id}_${crypto.randomUUID().slice(0, 8)}`;
+    for (const draft of ordered) {
+      let input: unknown;
+      let invalid: string | undefined;
+      try { input = JSON.parse(draft.arguments || "{}"); }
+      catch {
+        input = draft.arguments;
+        invalid = "The model returned invalid JSON for this tool call.";
+      }
+      yield { type: "tool-call", call: { id: draft.id || `${prefix}_${draft.index}`, name: draft.name, input, invalid, providerData: draft.extraContent } };
+    }
+    yield { type: "finish", reason: finishReason(reason), origin: `${this.id}:${this.model}` };
   }
 }

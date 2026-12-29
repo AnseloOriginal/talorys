@@ -518,8 +518,34 @@ export type MemoryHistorySettings = z.infer<typeof memoryHistorySettingsSchema>;
 /** UI language. "system" follows the browser and falls back to English. */
 export const languagePreferenceSchema = z.enum(["system", ...LANGUAGES]);
 
-export const AI_PROVIDER_IDS = ["workers-ai", "groq", "gemini"] as const;
+/**
+ * Every AI provider Talorys knows. A provider that speaks an existing protocol only needs its id in
+ * the two lists below and one entry in AI_PROVIDERS.
+ */
+export const EXTERNAL_AI_PROVIDER_IDS = ["groq", "gemini", "anthropic"] as const;
+export const AI_PROVIDER_IDS = ["workers-ai", ...EXTERNAL_AI_PROVIDER_IDS] as const;
 export type AIProviderId = (typeof AI_PROVIDER_IDS)[number];
+export type ExternalAIProviderId = (typeof EXTERNAL_AI_PROVIDER_IDS)[number];
+
+export interface AIProviderInfo {
+  /** Short name used in messages. */
+  label: string;
+  /** Full name used in Settings. */
+  name: string;
+  protocol: "workers-ai" | "openai" | "anthropic";
+  baseUrl?: string;
+  defaultModel: string;
+  keyPlaceholder?: string;
+  /** Lowest output limit to send, for models whose reasoning counts against it. */
+  minOutputTokens?: number;
+}
+
+export const AI_PROVIDERS: Record<AIProviderId, AIProviderInfo> = {
+  "workers-ai": { label: "Workers AI", name: "Cloudflare Workers AI", protocol: "workers-ai", defaultModel: "@cf/zai-org/glm-4.7-flash" },
+  groq: { label: "Groq", name: "Groq", protocol: "openai", baseUrl: "https://api.groq.com/openai/v1", defaultModel: "openai/gpt-oss-120b", keyPlaceholder: "Paste Groq API key" },
+  gemini: { label: "Gemini", name: "Google Gemini", protocol: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-3.5-flash-lite", keyPlaceholder: "Paste Gemini API key" },
+  anthropic: { label: "Claude", name: "Anthropic Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaultModel: "claude-sonnet-5-6", keyPlaceholder: "Paste Claude API key", minOutputTokens: 2048 },
+};
 export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification", "activity_categorization"] as const;
 export type AICapability = (typeof AI_CAPABILITIES)[number];
 

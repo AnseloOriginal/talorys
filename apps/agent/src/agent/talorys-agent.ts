@@ -1,6 +1,6 @@
 import { Agent } from "agents";
 import { webSearchTools } from "../tools/web";
-import type { AICapability, Automation } from "@talorys/shared";
+import { AI_PROVIDERS, type AICapability, type AIProviderId, type Automation } from "@talorys/shared";
 import type { Env } from "../env";
 import { migrate } from "../db/migrations";
 import { createServices, type Services } from "../services/container";
@@ -9,7 +9,8 @@ import { AgentRunner } from "./runner";
 import { createApi } from "../api/app";
 import { CloudflareWorkersAIProvider } from "../ai/workers-ai";
 import { MockAIProvider } from "../ai/mock";
-import { OpenAICompatibleProvider } from "../ai/openai-compatible";
+import { externalProvider } from "../ai/factory";
+import type { BaseProvider } from "../ai/base";
 import { ResilientAIProvider } from "../ai/router";
 import type { AIProvider } from "../ai/provider";
 import { localDayBounds, formatLocal, parseLocalDateTime } from "../services/time";
@@ -173,27 +174,23 @@ export class TalorysAgent extends Agent<Env, AgentState> {
     if (this.env.TALORYS_ENV === "development" && this.env.TALORYS_MOCK_AI === "1") return new MockAIProvider();
 
     const route = settings.aiRouting[capability];
-    const resolve = async (providerId: "workers-ai" | "groq" | "gemini", model: string): Promise<AIProvider | null> => {
+    const resolve = async (providerId: AIProviderId, model: string): Promise<BaseProvider | null> => {
       if (providerId === "workers-ai") {
         return this.env.AI ? new CloudflareWorkersAIProvider(this.env.AI, model) : null;
       }
       const apiKey = await this.services.aiCredentials.get(providerId);
-      if (!apiKey) return null;
-      const baseUrl = providerId === "groq"
-        ? "https://api.groq.com/openai/v1"
-        : "https://generativelanguage.googleapis.com/v1beta/openai";
-      return new OpenAICompatibleProvider(providerId, model, apiKey, baseUrl);
+      return apiKey ? externalProvider(providerId, model, apiKey) : null;
     };
 
     const primary = await resolve(route.provider, route.model);
     if (!primary) {
       if (route.provider !== "workers-ai") {
-        throw new AppError("NOT_CONFIGURED", `${route.provider === "groq" ? "Groq" : "Gemini"} API key is not configured. Add it in Settings → AI.`);
+        throw new AppError("NOT_CONFIGURED", `${AI_PROVIDERS[route.provider].label} API key is not configured. Add it in Settings → AI.`);
       }
       return null;
     }
 
-    const providers: AIProvider[] = [primary];
+    const providers: BaseProvider[] = [primary];
     for (const fallback of route.fallback) {
       const provider = await resolve(fallback.provider, fallback.model);
       if (provider) providers.push(provider);
@@ -204,6 +201,11 @@ export class TalorysAgent extends Agent<Env, AgentState> {
       route.retries,
       route.retryDelayMs,
       (from, to, reason) => this.services.activity.record("ai.provider_fallback", `${capability}: ${from} failed; switched to ${to}. ${reason.slice(0, 220)}`),
+      {
+        // Retries and fallbacks are model calls too, so they count against the daily limit.
+        reserveAttempt: () => this.services.usage.reserveAi(this.services.settings.get().limits),
+        onExtraUsage: (usage) => this.services.usage.record(usage),
+      },
     );
   }
 

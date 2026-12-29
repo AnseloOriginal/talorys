@@ -1,4 +1,4 @@
-import { AI_CAPABILITIES, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, DEFAULT_WORK_SCHEDULE, DEFAULT_ACTIVITY_WATCH, DEFAULT_WEEKLY_REPORT, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
+import { AI_CAPABILITIES, AI_PROVIDERS, DEFAULT_AI_ROUTING, DEFAULT_LIMITS, DEFAULT_MODEL, DEFAULT_MEMORY_HISTORY, DEFAULT_WEB_SEARCH, DEFAULT_WORK_SCHEDULE, DEFAULT_ACTIVITY_WATCH, DEFAULT_WEEKLY_REPORT, type Settings, settingsSchema, settingsUpdateSchema } from "@talorys/shared";
 import type { z } from "zod";
 import { type Database, now } from "../db/database";
 import { ValidationError } from "../api/errors";
@@ -88,6 +88,16 @@ export class SettingsService {
     };
     const parsed = settingsSchema.safeParse(next);
     if (!parsed.success) throw ValidationError.fromZod(parsed.error);
+    // Only routes being changed are checked, so settings saved earlier still load and save.
+    for (const capability of AI_CAPABILITIES) {
+      if (!parsedPatch.data.aiRouting?.[capability]) continue;
+      const route = parsed.data.aiRouting[capability];
+      for (const { provider, model } of [route, ...route.fallback]) {
+        if (provider !== "workers-ai" && model.startsWith("@cf/")) {
+          throw new ValidationError(`“${model}” is a Workers AI model. Enter a ${AI_PROVIDERS[provider].label} model ID.`);
+        }
+      }
+    }
     this.setJson(SETTINGS_KEY, parsed.data);
     return parsed.data;
   }
