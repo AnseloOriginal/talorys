@@ -1,9 +1,10 @@
+import { Collapsible } from "../components/Collapsible";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { evaluatePasswordStrength, GITHUB_URL, LANGUAGES, LIMIT_CEILINGS, WEEKDAYS, type Limits, type MemoryHistorySettings, type Settings, type WorkSchedule, type WeeklyReportSettings, TALORYS_VERSION } from "@talorys/shared";
 import { Download, ExternalLink, LogOut, Monitor, Moon, Sun, Upload } from "lucide-react";
-import { Badge, Button, Card, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
+import { Badge, Button, ConfirmDialog, ErrorNotice, Input, Label, PageHeader, Select, Spinner, Switch } from "../components/ui";
 import { SemanticRecallCard } from "../components/SemanticRecallCard";
 import { ChatAlertsCard } from "../components/ChatAlertsCard";
 import { PushNotificationsCard } from "../components/PushNotificationsCard";
@@ -44,14 +45,11 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, defaultOpen, children }: { title: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
-    <section className="space-y-2">
-      <h2 className="px-1 text-xs font-medium uppercase tracking-wider text-fg-subtle">{title}</h2>
-      <Card>
-        <div className="divide-y divide-border">{children}</div>
-      </Card>
-    </section>
+    <Collapsible id={`settings-${title}`} title={title} defaultOpen={defaultOpen}>
+      <div className="divide-y divide-border">{children}</div>
+    </Collapsible>
   );
 }
 
@@ -88,7 +86,7 @@ export default function SettingsPage() {
           <Spinner />
         </div>
       ) : (
-        <div className="space-y-8 animate-fade-in">
+        <div className="space-y-3 animate-fade-in">
           {tab === "General" && <GeneralTab settings={settings} />}
           {tab === "General" && <WorkScheduleCard schedule={settings.workSchedule} />}
           {tab === "General" && <WeeklyReportCard settings={settings.weeklyReport} />}
@@ -132,7 +130,7 @@ function GeneralTab({ settings }: { settings: Settings }) {
   const zones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [settings.timezone];
   const browserTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
-    <Section title={t("settings.sectionGeneral")}>
+    <Section defaultOpen title={t("settings.sectionGeneral")}>
       <Row label={t("settings.agentName")} hint={t("settings.agentNameHint")}>
         <form
           className="flex gap-2"
@@ -321,7 +319,7 @@ function AiTab({ settings }: { settings: Settings }) {
   const dirtyLimits = JSON.stringify(limits) !== JSON.stringify(settings.limits) || temperature !== settings.temperature;
   return (
     <>
-      <Section title={t("settings.sectionModel")}>
+      <Section defaultOpen title={t("settings.sectionModel")}>
         <Row label={t("settings.workersAiModel")} hint={t("settings.workersAiModelHint")}>
           <form
             className="flex gap-2"
@@ -386,7 +384,7 @@ function AiTab({ settings }: { settings: Settings }) {
         </div>
       </Section>
 
-      <Section title={t("settings.sectionUsage")}>
+      <Section defaultOpen title={t("settings.sectionUsage")}>
         {usage.isLoading || !usage.data ? (
           <div className="flex justify-center p-6">
             <Spinner />
@@ -536,7 +534,7 @@ function PrivacyTab() {
           <Button size="sm" variant="outline" className="text-danger" onClick={() => setConfirm("activity")}>Delete Talorys activity history</Button>
         </div>
       </Section>
-      <Section title={t("settings.sectionYourData")}>
+      <Section defaultOpen title={t("settings.sectionYourData")}>
         <div className="px-5 py-4 text-sm leading-6 text-fg-muted">
           {t("settings.yourDataExplain")}
         </div>
@@ -634,7 +632,7 @@ function SecurityTab() {
 
   return (
     <>
-      <Section title={t("settings.sectionChangePassword")}>
+      <Section defaultOpen title={t("settings.sectionChangePassword")}>
         <form
           className="space-y-4 px-5 py-4"
           onSubmit={(e) => {
@@ -669,7 +667,7 @@ function SecurityTab() {
           </div>
         </form>
       </Section>
-      <Section title={t("settings.sectionActiveSessions")}>
+      <Section defaultOpen title={t("settings.sectionActiveSessions")}>
         {sessions.isLoading ? (
           <div className="flex justify-center p-6">
             <Spinner />
@@ -723,7 +721,7 @@ function AboutTab({ settings }: { settings: Settings }) {
   const save = useSaveSettings();
   const latest = update.data?.update_available ? update.data.latest : null;
   return (
-    <Section title={t("settings.sectionAbout")}>
+    <Section defaultOpen title={t("settings.sectionAbout")}>
       <Row label={t("settings.version")} hint={latest ? t("settings.versionAvailable", { version: latest }) : undefined}>
         <div className="flex items-center justify-end gap-2">
           {latest && <Badge tone="accent">{t("settings.badgeNew")}</Badge>}

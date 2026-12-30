@@ -1,3 +1,4 @@
+import { openPage } from "./nav";
 import { expect, type Page, test } from "@playwright/test";
 
 const PASSWORD = process.env.TALORYS_DEV_PASSWORD || "talorys-dev-password";
@@ -66,7 +67,7 @@ test.describe("AI task planning", () => {
     const card = await proposePlan(page, "plan e2e cancelled plan: e2e never created one; e2e never created two");
     await card.getByRole("button", { name: "Cancel" }).click();
     await expect(page.getByText(/Cancelled — nothing was created/)).toBeVisible();
-    await page.getByRole("link", { name: "Tasks" }).first().click();
+    await openPage(page, "Tasks");
     await page.getByRole("tab", { name: /all open/i }).click();
     await expect(page.getByRole("tab", { name: /all open/i }).locator("span")).toBeVisible();
     await expect(page.getByText("e2e never created one")).toHaveCount(0);

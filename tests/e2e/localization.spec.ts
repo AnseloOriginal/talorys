@@ -39,7 +39,7 @@ test.describe.serial("Web UI localization", () => {
 
     // Navigation items appear in Polish
     const nav = page.getByRole("navigation").first();
-    for (const label of ["Dziś", "Czat", "Zadania", "Notatki", "Pamięć", "Automatyzacje", "Zdarzenia"]) {
+    for (const label of ["Dziś", "Czat", "Plan", "Biblioteka", "Życie", "Analizy"]) {
       await expect(nav.getByRole("link", { name: label })).toBeVisible();
     }
     await expect(sidebar.getByRole("link", { name: "Ustawienia" })).toBeVisible();
@@ -66,25 +66,30 @@ test.describe.serial("Web UI localization", () => {
     await expect(page.getByRole("textbox", { name: "Wiadomość", exact: true })).toBeVisible();
 
     // Tasks
-    await nav.getByRole("link", { name: "Zadania" }).click();
+    await nav.getByRole("link", { name: "Plan", exact: true }).click();
+    await page.getByRole("navigation", { name: "Plan", exact: true }).getByRole("link", { name: "Zadania" }).click();
     await expect(page.getByRole("heading", { name: "Zadania", exact: true })).toBeVisible();
 
     // Notes
-    await nav.getByRole("link", { name: "Notatki" }).click();
+    await nav.getByRole("link", { name: "Biblioteka", exact: true }).click();
+    await page.getByRole("navigation", { name: "Biblioteka", exact: true }).getByRole("link", { name: "Notatki" }).click();
     await expect(page.getByRole("heading", { name: "Notatki", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Nowa notatka" })).toBeVisible();
 
     // Memory
-    await nav.getByRole("link", { name: "Pamięć" }).click();
+    await nav.getByRole("link", { name: "Biblioteka", exact: true }).click();
+    await page.getByRole("navigation", { name: "Biblioteka", exact: true }).getByRole("link", { name: "Pamięć" }).click();
     await expect(page.getByRole("heading", { name: "Pamięć", exact: true })).toBeVisible();
 
     // Automations
-    await nav.getByRole("link", { name: "Automatyzacje" }).click();
+    await nav.getByRole("link", { name: "Plan", exact: true }).click();
+    await page.getByRole("navigation", { name: "Plan", exact: true }).getByRole("link", { name: "Automatyzacje" }).click();
     await expect(page.getByRole("heading", { name: "Automatyzacje", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Nowa" })).toBeVisible();
 
     // Events
-    await nav.getByRole("link", { name: "Zdarzenia" }).click();
+    await nav.getByRole("link", { name: "Analizy", exact: true }).click();
+    await page.getByRole("navigation", { name: "Analizy", exact: true }).getByRole("link", { name: "Zdarzenia" }).click();
     await expect(page.getByRole("heading", { name: "Zdarzenia", exact: true })).toBeVisible();
 
     // Lock and verify Login page is localized in Polish
@@ -126,7 +131,8 @@ test.describe.serial("Web UI localization", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "pl");
 
     // Create a new note in Polish: persisted title is "Untitled", sidebar presents "Bez tytułu", no immediate PATCH.
-    await page.getByRole("navigation").first().getByRole("link", { name: "Notatki" }).click();
+    await page.getByRole("navigation").first().getByRole("link", { name: "Biblioteka", exact: true }).click();
+    await page.getByRole("navigation", { name: "Biblioteka", exact: true }).getByRole("link", { name: "Notatki" }).click();
     let patchCount = 0;
     page.on("request", (r) => {
       if (r.method() === "PATCH" && r.url().includes("/api/notes/")) patchCount++;
@@ -220,7 +226,8 @@ test.describe.serial("Web UI localization", () => {
     await expect(page.getByText("Musi być identyfikatorem modelu Workers AI.")).toBeVisible();
 
     // 3. Client-side automation schedule validation in Polish
-    await page.getByRole("navigation").first().getByRole("link", { name: "Automatyzacje" }).click();
+    await page.getByRole("navigation").first().getByRole("link", { name: "Plan", exact: true }).click();
+    await page.getByRole("navigation", { name: "Plan", exact: true }).getByRole("link", { name: "Automatyzacje" }).click();
     await page.getByRole("button", { name: "Nowa" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.locator("#auto-message").fill("Sprawdź plan");

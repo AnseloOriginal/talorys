@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { Bell, Brain, CalendarClock, CheckCircle2, CheckSquare, House, LogOut, RefreshCw, type LucideIcon, MessageSquare, NotebookPen, Settings, Webhook, WifiOff, ChartNoAxesCombined, FolderKanban, ListChecks, Wallet, CalendarRange, Ellipsis, BookOpen } from "lucide-react";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Logo } from "./Logo";
@@ -14,27 +14,40 @@ import { type MessageKey, useI18n } from "../lib/i18n";
 import { getMeta, localStoreAvailable, pendingMutations } from "../lib/local-store";
 
 type NavKey = Extract<MessageKey, `nav.${string}`> | "IELTS Coach";
+type Page = { to: string; label: NavKey; icon: LucideIcon };
+type Area = { label: NavKey; icon: LucideIcon; pages: Page[] };
 
-const NAV: readonly { to: string; label: NavKey; mobileLabel?: Extract<MessageKey, `nav.${string}`>; icon: LucideIcon; desktopOnly?: boolean }[] = [
-  { to: "/today", label: "nav.today", icon: House },
-  { to: "/chat", label: "nav.chat", icon: MessageSquare },
-  { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
-  { to: "/projects", label: "nav.projects", icon: FolderKanban },
-  { to: "/bucket-list", label: "nav.bucketList", icon: ListChecks },
-  { to: "/finance", label: "nav.finance", icon: Wallet },
-  { to: "/ielts", label: "IELTS Coach", icon: BookOpen },
-  { to: "/memory", label: "nav.memory", icon: Brain },
-  { to: "/notes", label: "nav.notes", icon: NotebookPen },
-  { to: "/automations", label: "nav.automations", mobileLabel: "nav.automationsShort", icon: CalendarClock },
-  { to: "/events", label: "nav.events", icon: Webhook, desktopOnly: true },
-  { to: "/reports", label: "nav.reports", icon: ChartNoAxesCombined },
-  { to: "/planner", label: "nav.planner", icon: CalendarRange },
+// Six areas in the menu; an area's pages are tabs across the top of the screen.
+const AREAS: Area[] = [
+  { label: "nav.today", icon: House, pages: [{ to: "/today", label: "nav.today", icon: House }] },
+  { label: "nav.chat", icon: MessageSquare, pages: [{ to: "/chat", label: "nav.chat", icon: MessageSquare }] },
+  { label: "nav.plan", icon: CheckSquare, pages: [
+    { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
+    { to: "/planner", label: "nav.planner", icon: CalendarRange },
+    { to: "/projects", label: "nav.projects", icon: FolderKanban },
+    { to: "/automations", label: "nav.automations", icon: CalendarClock },
+  ] },
+  { label: "nav.library", icon: NotebookPen, pages: [
+    { to: "/notes", label: "nav.notes", icon: NotebookPen },
+    { to: "/memory", label: "nav.memory", icon: Brain },
+  ] },
+  { label: "nav.life", icon: ListChecks, pages: [
+    { to: "/finance", label: "nav.finance", icon: Wallet },
+    { to: "/ielts", label: "IELTS Coach", icon: BookOpen },
+    { to: "/bucket-list", label: "nav.bucketList", icon: ListChecks },
+  ] },
+  { label: "nav.insights", icon: ChartNoAxesCombined, pages: [
+    { to: "/reports", label: "nav.reports", icon: ChartNoAxesCombined },
+    { to: "/events", label: "nav.events", icon: Webhook },
+  ] },
 ];
-
-// Phones show four destinations and keep the rest behind "More". Events has its own top-bar button.
-const MOBILE_TABS = ["/today", "/chat", "/tasks", "/notes"];
-const TABS = NAV.filter((item) => MOBILE_TABS.includes(item.to));
-const OVERFLOW = NAV.filter((item) => !MOBILE_TABS.includes(item.to) && !item.desktopOnly);
+const NAV = AREAS.flatMap((area) => area.pages);
+// Phones show four areas and keep the other two behind "More".
+const TABS = AREAS.slice(0, 4);
+const OVERFLOW = AREAS.slice(4);
+const inArea = (area: Area, path: string) => area.pages.some((page) => path.startsWith(page.to));
+const sideClass = (active: boolean) =>
+  cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors", active ? "bg-surface text-fg shadow-sm ring-1 ring-border" : "text-fg-muted hover:bg-muted hover:text-fg");
 
 const tabClass = (active: boolean) =>
   cn("flex h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium", active ? "text-accent" : "text-fg-subtle");
@@ -60,7 +73,9 @@ export function AppShell() {
   }, [navigate]);
   // Close the sheet after any navigation, including the browser's back button.
   useEffect(() => setMoreOpen(false), [location.pathname]);
-  const inOverflow = OVERFLOW.some((item) => location.pathname.startsWith(item.to));
+  const inOverflow = OVERFLOW.some((area) => inArea(area, location.pathname));
+  const area = AREAS.find((item) => inArea(item, location.pathname));
+  const name = (label: NavKey) => (label === "IELTS Coach" ? label : t(label));
   const unread = notifications.data?.unread ?? 0;
   const agentName = settings.data?.agentName ?? "Talorys";
   const isChat = location.pathname.startsWith("/chat");
@@ -96,20 +111,11 @@ export function AppShell() {
           {bell}
         </div>
         <nav className="flex-1 space-y-0.5 px-3 py-2" aria-label={t("nav.main")}>
-          {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
-                  isActive ? "bg-surface text-fg shadow-sm ring-1 ring-border" : "text-fg-muted hover:bg-muted hover:text-fg",
-                )
-              }
-            >
-              <Icon className="h-4 w-4" />
-              {label === "IELTS Coach" ? label : t(label)}
-            </NavLink>
+          {AREAS.map((item) => (
+            <Link key={item.label} to={item.pages[0]!.to} aria-current={item === area ? "page" : undefined} className={sideClass(item === area)}>
+              <item.icon className="h-4 w-4" />
+              {name(item.label)}
+            </Link>
           ))}
         </nav>
         <div className="space-y-0.5 border-t border-border px-3 py-3">
@@ -144,15 +150,22 @@ export function AppShell() {
             <SyncStatus compact />
           </div>
           <div className="flex items-center">
-            <NavLink to="/events" className="rounded-lg p-2 text-fg-muted hover:bg-muted" aria-label={t("nav.events")}>
-              <Webhook className="h-[18px] w-[18px]" />
-            </NavLink>
             {bell}
             <NavLink to="/settings" className="rounded-lg p-2 text-fg-muted hover:bg-muted" aria-label={t("nav.settings")}>
               <Settings className="h-[18px] w-[18px]" />
             </NavLink>
           </div>
         </header>
+
+        {area && area.pages.length > 1 && (
+          <nav aria-label={name(area.label)} className="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-surface px-3 md:px-6">
+            {area.pages.map((page) => (
+              <NavLink key={page.to} to={page.to} className={({ isActive }) => cn("-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-medium", isActive ? "border-accent text-fg" : "border-transparent text-fg-muted hover:text-fg")}>
+                {name(page.label)}
+              </NavLink>
+            ))}
+          </nav>
+        )}
 
         <main className={cn("min-h-0 flex-1", isChat ? "overflow-hidden" : "overflow-y-auto pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0")}>
           <ErrorBoundary resetKey={location.pathname}>
@@ -165,11 +178,11 @@ export function AppShell() {
           aria-label={t("nav.main")}
           className="mobile-nav fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
-          {TABS.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => tabClass(isActive)}>
-              <Icon className="h-5 w-5" />
-              <span className="max-w-full truncate">{label === "IELTS Coach" ? label : t(label)}</span>
-            </NavLink>
+          {TABS.map((item) => (
+            <Link key={item.label} to={item.pages[0]!.to} aria-current={item === area ? "page" : undefined} className={tabClass(item === area)}>
+              <item.icon className="h-5 w-5" />
+              <span className="max-w-full truncate">{name(item.label)}</span>
+            </Link>
           ))}
           <button type="button" aria-haspopup="dialog" aria-expanded={moreOpen} onClick={() => setMoreOpen(true)} className={tabClass(inOverflow || moreOpen)}>
             <Ellipsis className="h-5 w-5" />
@@ -179,22 +192,19 @@ export function AppShell() {
       </div>
 
       <Dialog sheet open={moreOpen} onClose={() => setMoreOpen(false)} title={t("nav.more")}>
-        <nav aria-label={t("nav.more")} className="grid grid-cols-3 gap-2">
-          {OVERFLOW.map(({ to, label, mobileLabel, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={() => setMoreOpen(false)}
-              className={({ isActive }) =>
-                cn(
-                  "flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg px-1 text-center text-xs font-medium",
-                  isActive ? "bg-muted text-accent" : "text-fg-muted hover:bg-muted",
-                )
-              }
-            >
-              <Icon className="h-5 w-5" />
-              {label === "IELTS Coach" ? label : t(mobileLabel ?? label)}
-            </NavLink>
+        <nav aria-label={t("nav.more")} className="space-y-4">
+          {OVERFLOW.map((group) => (
+            <div key={group.label}>
+              <h3 className="mb-2 text-sm font-semibold">{name(group.label)}</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {group.pages.map(({ to, label, icon: Icon }) => (
+                  <NavLink key={to} to={to} onClick={() => setMoreOpen(false)} className={({ isActive }) => cn("flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg px-1 text-center text-xs font-medium", isActive ? "bg-muted text-accent" : "text-fg-muted hover:bg-muted")}>
+                    <Icon className="h-5 w-5" />
+                    {name(label)}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
           ))}
         </nav>
       </Dialog>

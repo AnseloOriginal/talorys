@@ -1,3 +1,4 @@
+import { openPage } from "./nav";
 import { expect, type Page, test } from "@playwright/test";
 
 const PASSWORD = process.env.TALORYS_DEV_PASSWORD || "talorys-dev-password";
@@ -17,7 +18,7 @@ test.describe("Event Ingestion Pipeline", () => {
     const ruleName = `E2E Rule ${suffix}`;
 
     // 1. Navigate to Events -> Sources and create an event source
-    await page.getByRole("navigation", { name: "Main" }).first().getByRole("link", { name: "Events" }).click();
+    await openPage(page, "Events");
     await expect(page.getByRole("heading", { name: "Events", exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Sources" }).click();
     await page.getByRole("button", { name: "New source" }).first().click();
@@ -111,7 +112,8 @@ test.describe("Event Ingestion Pipeline", () => {
   test("Events page is accessible and fits the viewport on mobile @mobile", async ({ page, isMobile }) => {
     test.skip(!isMobile, "mobile only");
     await login(page);
-    await page.getByRole("link", { name: "Events" }).first().click();
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("navigation", { name: "More" }).getByRole("link", { name: "Events" }).click();
     await expect(page.getByRole("heading", { name: "Events", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Activity" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Sources" })).toBeVisible();

@@ -1,3 +1,4 @@
+import { openPage } from "./nav";
 import { expect, type Page, test } from "@playwright/test";
 
 const PASSWORD = process.env.TALORYS_DEV_PASSWORD || "talorys-dev-password";
@@ -67,13 +68,13 @@ test.describe("Talorys owner experience", () => {
     await expect(card.getByText("Delete task “e2e approve-me”?")).toBeVisible();
     await card.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText(/Delete task “e2e approve-me” · Approved and done/)).toBeVisible();
-    await page.getByRole("link", { name: "Tasks" }).first().click();
+    await openPage(page, "Tasks");
     await expect(page.getByText("e2e approve-me")).toHaveCount(0);
   });
 
   test("a proposed note rewrite shows the exact new text before approval", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     await page.getByLabel("Note title").fill("e2e Rewrite me");
     await page.getByLabel("Note content").fill("Original packing list");
@@ -111,7 +112,7 @@ test.describe("Talorys owner experience", () => {
 
   test("tasks can be added, completed and edited without AI", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Tasks" }).first().click();
+    await openPage(page, "Tasks");
     await page.getByLabel("New task title").fill("e2e water the plants");
     await page.getByRole("button", { name: "Add task" }).click();
     await expect(page.getByText("e2e water the plants")).toBeVisible();
@@ -131,7 +132,7 @@ test.describe("Talorys owner experience", () => {
 
   test("memories can be added, searched, edited and deleted", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Memory" }).first().click();
+    await openPage(page, "Memory");
     await page.getByRole("button", { name: "Add memory" }).click();
     await page.getByLabel("What should Talorys remember?").fill("Enjoys e2e jazz on Sundays");
     await page.getByRole("button", { name: "Save" }).click();
@@ -146,7 +147,7 @@ test.describe("Talorys owner experience", () => {
 
   test("memory history asks before making a replaced fact past and keeps it as history", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Memory" }).first().click();
+    await openPage(page, "Memory");
     const add = async (content: string) => {
       await page.getByRole("button", { name: "Add memory" }).click();
       await page.getByLabel("What should Talorys remember?").fill(content);
@@ -179,7 +180,7 @@ test.describe("Talorys owner experience", () => {
 
   test("notes support Markdown editing and search", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     await page.getByLabel("Note title").fill("e2e Packing list");
     await page.getByLabel("Note content").fill("## Bring\n- passport\n- charger");
@@ -192,7 +193,7 @@ test.describe("Talorys owner experience", () => {
 
   test("note autosave settles and edits survive switching notes", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     // A title with surrounding spaces is stored trimmed; autosave must not loop.
     await page.getByLabel("Note title").fill("  e2e Spaced title  ");
@@ -214,7 +215,7 @@ test.describe("Talorys owner experience", () => {
 
   test("note saves stay ordered when leaving during autosave", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     await expect(page.getByRole("textbox", { name: "Note title" })).toBeVisible();
 
@@ -243,7 +244,7 @@ test.describe("Talorys owner experience", () => {
     await title.fill("e2e Ordered save latest");
     // Navigate away while the first sync is still in flight. The unmount flush
     // must enqueue the newest draft behind it, not let the older write win.
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     releaseFirst();
     await secondSave;
 
@@ -255,7 +256,7 @@ test.describe("Talorys owner experience", () => {
 
   test("notes support todos that can be toggled", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     await page.getByLabel("Note title").fill("e2e Errands");
     const editor = page.getByLabel("Note content");
@@ -280,7 +281,7 @@ test.describe("Talorys owner experience", () => {
 
   test("note tasks follow Markdown code and blockquote semantics", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).first().click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     const editor = page.getByLabel("Note content");
     await editor.fill("    - [ ] code sample\n\n> - [ ] quoted task");
@@ -293,7 +294,7 @@ test.describe("Talorys owner experience", () => {
 
   test("automations can be scheduled, edited, paused and deleted", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Automations" }).first().click();
+    await openPage(page, "Automations");
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByLabel("Reminder message").fill("e2e stand up and stretch");
     await page.getByLabel("Repeat").selectOption("daily");
@@ -358,10 +359,9 @@ test.describe("Talorys owner experience", () => {
     await expect(message).toHaveCSS("font-size", "16px");
     // Focus with no on-screen keyboard keeps the bottom bar in place.
     await expect(nav).toBeVisible();
-    await nav.getByRole("link", { name: "Tasks" }).click();
+    await nav.getByRole("link", { name: "Plan" }).click();
     await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
-    await nav.getByRole("button", { name: "More" }).click();
-    await page.getByRole("navigation", { name: "More" }).getByRole("link", { name: "Schedules" }).click();
+    await page.getByRole("navigation", { name: "Plan" }).getByRole("link", { name: "Automations" }).click();
     await expect(page.getByRole("heading", { name: "Automations", exact: true })).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);

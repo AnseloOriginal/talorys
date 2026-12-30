@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Headphones, Mic, PenLine, Sparkles, Volume2, RefreshCw } from "lucide-react";
 import { Button, ErrorNotice, PageHeader, Spinner } from "../components/ui";
 import { api } from "../lib/api";
+import { Collapsible } from "../components/Collapsible";
 import { IELTSResourceLibrary } from "../components/IELTSResourceLibrary";
 import { IELTSImportedPractice } from "../components/IELTSImportedPractice";
 
@@ -20,6 +21,7 @@ const sections: {id:Section;label:string;description:string;icon:typeof BookOpen
 
 export default function IELTSPage() {
   const [section,setSection]=useState<Section>("reading");
+  const [view,setView]=useState<"practice"|"own"|"resources">("practice");
   const [difficulty,setDifficulty]=useState("6-7");
   const [focus,setFocus]=useState("");
   const [test,setTest]=useState<PracticeTest|null>(null);
@@ -46,9 +48,13 @@ export default function IELTSPage() {
   const speak=()=>{if(!test?.content.audio_script||!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(test.content.audio_script);utterance.rate=0.92;window.speechSynthesis.speak(utterance);};
   return <div className="mx-auto w-full max-w-5xl px-4 py-8 md:px-8">
     <PageHeader title="IELTS Coach" description="Original IELTS Academic practice, objective marking and AI-assisted feedback. AI estimates are not official IELTS scores." />
-    <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      {sections.map(item=>{const Icon=item.icon;return <button key={item.id} type="button" onClick={()=>{setSection(item.id);setTest(null);setResult(null);}} className={`rounded-xl border p-4 text-left transition-colors ${section===item.id?"border-accent bg-muted":"border-border bg-surface hover:bg-muted"}`}>
-        <Icon className="mb-3 h-5 w-5"/><h2 className="font-semibold">{item.label}</h2><p className="mt-1 text-xs text-fg-muted">{item.description}</p>
+    <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-lg bg-muted p-1">
+      {([["practice","Practice"],["own","My tests"],["resources","Resources"]] as const).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={view===id} onClick={()=>setView(id)} className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium ${view===id?"bg-surface shadow-sm":"text-fg-muted"}`}>{label}</button>)}
+    </div>
+    <div hidden={view!=="practice"}>
+    <section className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {sections.map(item=>{const Icon=item.icon;return <button key={item.id} type="button" onClick={()=>{setSection(item.id);setTest(null);setResult(null);}} className={`flex items-center gap-2 rounded-xl border p-3 text-left transition-colors ${section===item.id?"border-accent bg-muted":"border-border bg-surface hover:bg-muted"}`}>
+        <Icon className="h-4 w-4 shrink-0"/><span className="text-sm font-semibold">{item.label}</span>
       </button>;})}
     </section>
     <section className="mb-6 rounded-xl border border-border bg-surface p-4">
@@ -74,8 +80,9 @@ export default function IELTSPage() {
       {submit.isError&&<ErrorNotice error={submit.error} onRetry={()=>submit.mutate()}/>}
       {result&&<section className="space-y-3 rounded-xl border border-border bg-surface p-4"><h2 className="text-lg font-semibold">Assessment results</h2>{result.kind==="objective"?<><p className="text-2xl font-semibold">{String(result.raw_score)} / {String(result.total)}</p><p className="text-sm text-fg-muted">{String(result.practice_percentage)}% correct · {String(result.note)}</p>{scoreDetails.map(d=><article key={d.question_id} className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">{d.question_id}: {d.correct?"Correct":"Incorrect"}</p>{!d.correct&&<p className="mt-1">Answer: {d.correct_answer}</p>}<p className="mt-1 text-fg-muted">{d.explanation}</p></article>)}</>:<><p className="text-sm text-fg-muted">{String(result.disclaimer??"")}</p><p>{String(result.summary??"")}</p>{result.task_estimated_band!==null&&result.task_estimated_band!==undefined&&<p className="text-xl font-semibold">Estimated task band: {String(result.task_estimated_band)} <span className="text-xs font-normal text-fg-muted">(single task only)</span></p>}{Array.isArray(result.assessed_criteria)&&result.assessed_criteria.map((item,i)=>{const c=item as Record<string,unknown>;return <article key={i} className="rounded-lg bg-muted p-3"><div className="flex justify-between gap-2"><strong className="text-sm">{String(c.name).replaceAll("_"," ")}</strong><strong>{c.band===null?"Not assessed":String(c.band)}</strong></div><p className="mt-1 text-sm">{String(c.reason??"")}</p><p className="mt-1 text-xs text-fg-muted">Evidence: {String(c.evidence??"—")}</p><p className="mt-1 text-sm">Improve: {String(c.improvement??"")}</p></article>})}{Array.isArray(result.priority_improvements)&&<ul className="list-disc pl-5 text-sm">{(result.priority_improvements as string[]).map((v,i)=><li key={i}>{v}</li>)}</ul>}</>}</section>}
     </section>}
-    <IELTSImportedPractice />
-    <IELTSResourceLibrary />
-    <section className="mt-8 space-y-5 rounded-xl border border-border bg-surface p-4"><div><h2 className="font-semibold">Saved practice sets</h2>{history.data?.tests.length?<ul className="mt-2 divide-y divide-border">{history.data.tests.map(item=><li key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><strong className="block truncate text-sm">{item.title}</strong><span className="text-xs capitalize text-fg-muted">{item.section} · {new Date(item.created_at).toLocaleDateString()}</span></span><Button size="sm" variant="outline" disabled={openingId===item.id} onClick={()=>void openTest(item.id)}>{openingId===item.id?"Opening…":"Open"}</Button></li>)}</ul>:<p className="mt-2 text-sm text-fg-muted">Generated practice sets will be saved here.</p>}{openError&&<div className="mt-2"><ErrorNotice error={openError} onRetry={()=>void history.refetch()}/></div>}</div><div><h2 className="font-semibold">Recent submissions</h2>{history.isLoading?<Spinner/>:history.isError?<ErrorNotice error={history.error} onRetry={()=>void history.refetch()}/>:!history.data?.attempts.length?<p className="mt-2 text-sm text-fg-muted">Your submitted practice attempts will appear here.</p>:<ul className="mt-2 divide-y divide-border">{history.data.attempts.map(a=><li key={a.id} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="capitalize">{a.section} · {new Date(a.created_at).toLocaleDateString()}</span><span className="text-fg-muted">{a.score.kind==="objective"?String(a.score.raw_score)+"/"+String(a.score.total):"AI assessed"}</span></li>)}</ul>}</div></section>
+    <div className="mt-4"><Collapsible id="ielts-history" title="Saved sets and attempts"><div className="space-y-5 p-4"><div><h2 className="font-semibold">Saved practice sets</h2>{history.data?.tests.length?<ul className="mt-2 divide-y divide-border">{history.data.tests.map(item=><li key={item.id} className="flex items-center justify-between gap-3 py-3"><span className="min-w-0"><strong className="block truncate text-sm">{item.title}</strong><span className="text-xs capitalize text-fg-muted">{item.section} · {new Date(item.created_at).toLocaleDateString()}</span></span><Button size="sm" variant="outline" disabled={openingId===item.id} onClick={()=>void openTest(item.id)}>{openingId===item.id?"Opening…":"Open"}</Button></li>)}</ul>:<p className="mt-2 text-sm text-fg-muted">Generated practice sets will be saved here.</p>}{openError&&<div className="mt-2"><ErrorNotice error={openError} onRetry={()=>void history.refetch()}/></div>}</div><div><h2 className="font-semibold">Recent submissions</h2>{history.isLoading?<Spinner/>:history.isError?<ErrorNotice error={history.error} onRetry={()=>void history.refetch()}/>:!history.data?.attempts.length?<p className="mt-2 text-sm text-fg-muted">Your submitted practice attempts will appear here.</p>:<ul className="mt-2 divide-y divide-border">{history.data.attempts.map(a=><li key={a.id} className="flex items-center justify-between gap-3 py-3 text-sm"><span className="capitalize">{a.section} · {new Date(a.created_at).toLocaleDateString()}</span><span className="text-fg-muted">{a.score.kind==="objective"?String(a.score.raw_score)+"/"+String(a.score.total):"AI assessed"}</span></li>)}</ul>}</div></div></Collapsible></div>
+    </div>
+    <div hidden={view!=="own"}><IELTSImportedPractice /></div>
+    <div hidden={view!=="resources"}><IELTSResourceLibrary /></div>
   </div>;
 }

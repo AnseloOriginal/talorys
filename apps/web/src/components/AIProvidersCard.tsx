@@ -13,6 +13,7 @@ import {
 import { Badge, Button, Input, Select } from "./ui";
 import { useApiMutation } from "../hooks/queries";
 import { api } from "../lib/api";
+import { Collapsible } from "./Collapsible";
 
 type ProviderStatus = {
   credentials: Record<ExternalAIProviderId, { configured: boolean; updated_at: string | null }>;
@@ -58,11 +59,9 @@ function CapabilityRoute({
     fallback: fallbacks.flatMap((f) => (f.provider && f.model.trim() ? [{ provider: f.provider, model: f.model.trim() }] : [])),
   });
   return (
-    <div className="space-y-3 border-b border-border px-4 py-4 last:border-b-0">
-      <div>
-        <h4 className="text-sm font-medium">{capability.label}</h4>
-        <p className="mt-0.5 text-xs text-fg-muted">{capability.description}</p>
-      </div>
+    <Collapsible id={`route-${capability.id}`} title={capability.label} summary={`${AI_PROVIDERS[current.provider].label}: ${current.model}`}>
+    <div className="space-y-3 p-4">
+      <p className="text-xs text-fg-muted">{capability.description}</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1.5 text-xs text-fg-muted">
           Primary provider
@@ -114,6 +113,7 @@ function CapabilityRoute({
         <Button size="sm" variant="outline" disabled={!dirty || !draft.model.trim() || incomplete} onClick={save}>Save routing</Button>
       </div>
     </div>
+    </Collapsible>
   );
 }
 
@@ -222,7 +222,7 @@ export function AIProvidersCard({ settings }: { settings: Settings }) {
         <p className="mt-1 text-xs text-fg-muted">A fallback also takes over when a key is rejected, a model is missing or a quota is used up. Completed tool actions are never repeated.</p>
       </div>
       {status.isLoading ? <div className="p-5 text-sm text-fg-muted">Loading provider settings…</div> : (
-        <div className="divide-y divide-border">
+        <div className="space-y-2 p-3">
           {CAPABILITIES.map((capability) => (
             <CapabilityRoute
               key={capability.id}

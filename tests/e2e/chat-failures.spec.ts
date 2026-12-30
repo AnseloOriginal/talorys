@@ -1,3 +1,4 @@
+import { openPage } from "./nav";
 import { expect, type Page, test } from "@playwright/test";
 
 const PASSWORD = process.env.TALORYS_DEV_PASSWORD || "talorys-dev-password";
@@ -96,7 +97,7 @@ test.describe("chat when things go wrong", () => {
     await login(page);
     await sendAndWait(page, "titled conversation");
     await expect(page).toHaveTitle(/^titled conversation · /);
-    await page.getByRole("link", { name: "Tasks" }).click();
+    await openPage(page, "Tasks");
     await expect(page).toHaveTitle(/^Tasks · /);
     await page.getByRole("button", { name: "Lock" }).click();
     await expect(page.getByPlaceholder("Owner password")).toBeVisible();
@@ -111,7 +112,7 @@ test.describe("a page chunk that won't load", () => {
     page.on("load", () => loads++);
     // What a tab left open across an update sees: the old chunk is gone.
     await page.route("**/src/pages/NotesPage.tsx*", (route) => route.abort("failed"));
-    await page.getByRole("link", { name: "Notes" }).click();
+    await openPage(page, "Notes");
 
     // The message can render just before the automatic reload starts, so wait for the reload first.
     await expect.poll(() => loads, { timeout: 15_000 }).toBe(1);
@@ -120,7 +121,7 @@ test.describe("a page chunk that won't load", () => {
     expect(loads).toBe(1); // The one automatic reload, not a loop.
     await expect(page.getByRole("button", { name: "Reload" })).toBeVisible();
     // The app around the failed page still works.
-    await page.getByRole("link", { name: "Tasks" }).click();
+    await openPage(page, "Tasks");
     await expect(page.getByRole("heading", { name: "Tasks" })).toBeVisible();
   });
 });
@@ -128,7 +129,7 @@ test.describe("a page chunk that won't load", () => {
 test.describe("notes when syncing fails", () => {
   test("keeps the local save and queues it without retrying every second", async ({ page }) => {
     await login(page);
-    await page.getByRole("link", { name: "Notes" }).click();
+    await openPage(page, "Notes");
     await page.getByRole("button", { name: "New note" }).click();
     await expect(page.getByRole("textbox", { name: "Note title" })).toBeVisible();
 

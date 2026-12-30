@@ -83,8 +83,8 @@ test.describe("Today", () => {
     await expect(nav.getByRole("link")).toHaveCount(4);
     await nav.getByRole("button", { name: "More" }).click();
     const more = page.getByRole("navigation", { name: "More" });
-    await expect(more.getByRole("link")).toHaveCount(8);
-    await more.getByRole("link", { name: "Planner" }).click();
+    await expect(more.getByRole("link")).toHaveCount(5);
+    await more.getByRole("link", { name: "Reports" }).click();
     await expect(more).toBeHidden();
     await nav.getByRole("link", { name: "Today" }).click();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);

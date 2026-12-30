@@ -1,3 +1,4 @@
+import { openPage } from "./nav";
 import { expect, type Page, test } from "@playwright/test";
 
 const PASSWORD = process.env.TALORYS_DEV_PASSWORD || "talorys-dev-password";
@@ -54,7 +55,7 @@ test.describe("Semantic recall", () => {
     }
     await expect(page.locator('[data-stat="Pending"]')).toHaveText("0", { timeout: 20_000 });
 
-    await page.getByRole("link", { name: "Memory" }).first().click();
+    await openPage(page, "Memory");
     await page.getByRole("button", { name: "Add memory" }).click();
     await page.getByLabel("What should Talorys remember?").fill(content);
     await page.getByRole("button", { name: "Save" }).click();
@@ -85,7 +86,7 @@ test.describe("Semantic recall", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "true");
 
-    await page.getByRole("link", { name: "Tasks" }).first().click();
+    await openPage(page, "Tasks");
     await page.getByLabel("New task title").fill(title);
     await page.getByRole("button", { name: "Add task" }).click();
     await expect(page.getByText(title)).toBeVisible();
