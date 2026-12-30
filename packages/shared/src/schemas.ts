@@ -543,7 +543,7 @@ export interface AIProviderInfo {
 export const AI_PROVIDERS: Record<AIProviderId, AIProviderInfo> = {
   "workers-ai": { label: "Workers AI", name: "Cloudflare Workers AI", protocol: "workers-ai", defaultModel: "@cf/zai-org/glm-4.7-flash" },
   groq: { label: "Groq", name: "Groq", protocol: "openai", baseUrl: "https://api.groq.com/openai/v1", defaultModel: "openai/gpt-oss-120b", keyPlaceholder: "Paste Groq API key" },
-  gemini: { label: "Gemini", name: "Google Gemini", protocol: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-3.5-flash-lite", keyPlaceholder: "Paste Gemini API key" },
+  gemini: { label: "Gemini", name: "Google Gemini", protocol: "openai", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-4-hydrogen", keyPlaceholder: "Paste Gemini API key", minOutputTokens: 8192 },
   anthropic: { label: "Claude", name: "Anthropic Claude", protocol: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaultModel: "claude-sonnet-5-6", keyPlaceholder: "Paste Claude API key", minOutputTokens: 2048 },
 };
 export const AI_CAPABILITIES = ["chat", "project_planning", "daily_planning", "automations", "memory_checks", "event_classification", "activity_categorization"] as const;

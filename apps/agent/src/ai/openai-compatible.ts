@@ -24,6 +24,7 @@ export class OpenAICompatibleProvider extends BaseProvider {
     readonly model: string,
     private readonly apiKey: string,
     private readonly baseUrl: string,
+    private readonly minOutputTokens = 0,
   ) {
     super();
   }
@@ -55,8 +56,12 @@ export class OpenAICompatibleProvider extends BaseProvider {
     const body: Record<string, unknown> = {
       model: this.model,
       messages,
-      max_tokens: req.maxOutputTokens,
-      temperature: req.temperature,
+      // Thinking counts against this limit, so a small cap can leave no room for the reply.
+      max_tokens: Math.max(req.maxOutputTokens, this.minOutputTokens),
+      // Recent Gemini models are tuned for their default temperature.
+      ...(this.id === "gemini" ? {} : { temperature: req.temperature }),
+      // Structured replies need little reasoning, and Gemini's default is slow.
+      ...(this.id === "gemini" && req.responseFormat ? { reasoning_effort: "low" } : {}),
       stream: req.stream,
       ...(req.stream ? { stream_options: { include_usage: true } } : {}),
       ...(req.responseFormat ? { response_format: { type: req.responseFormat } } : {}),

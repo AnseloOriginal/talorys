@@ -25,7 +25,7 @@ type Fallback = { provider: AIProviderId | ""; model: string };
 const fallbackSlots = (route: AIProviderRoute): Fallback[] => [0, 1].map((i) => route.fallback[i] ?? { provider: "", model: "" });
 
 const CAPABILITIES: { id: AICapability; label: string; description: string }[] = [
-  { id: "chat", label: "General chat", description: "Normal conversations and assistant tool use." },
+  { id: "chat", label: "General chat", description: "Normal conversations, assistant tool use and IELTS Coach." },
   { id: "project_planning", label: "Project and task planning", description: "Create projects, milestones, tasks and subtasks from a goal." },
   { id: "daily_planning", label: "Daily planning", description: "Select and schedule work for today and tomorrow." },
   { id: "automations", label: "Scheduled automations", description: "AI-powered routines and scheduled assistant prompts." },
@@ -133,6 +133,15 @@ function ProviderCredential({
   const [apiKey, setApiKey] = useState("");
   const [testModel, setTestModel] = useState("");
   const [testResult, setTestResult] = useState("");
+  const model = testModel.trim() || AI_PROVIDERS[provider].defaultModel;
+  // Saving a key does not change routing, so offer to switch every feature in one step.
+  const useEverywhere = useApiMutation(
+    () => api("/settings", {
+      method: "PATCH",
+      body: { aiRouting: Object.fromEntries(CAPABILITIES.map(({ id }) => [id, { provider, model }])) },
+    }),
+    { invalidate: [["settings"], ["ai-providers"]], success: `All AI features now use ${label}` },
+  );
   const save = useApiMutation(
     () => api(`/ai-providers/${provider}`, { method: "PUT", body: { api_key: apiKey } }),
     {
@@ -150,7 +159,7 @@ function ProviderCredential({
     },
   );
   const test = useApiMutation(
-    () => api<{ response: string }>(`/ai-providers/${provider}/test`, { method: "POST", body: { model: testModel.trim() } }),
+    () => api<{ response: string }>(`/ai-providers/${provider}/test`, { method: "POST", body: { model } }),
     {
       onSuccess: (result) => setTestResult(`Connected successfully: ${result.response}`),
       onError: (error) => setTestResult(error instanceof Error ? error.message : "Connection test failed."),
@@ -169,7 +178,8 @@ function ProviderCredential({
       </div>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <Input value={testModel} onChange={(e) => setTestModel(e.target.value)} placeholder={testModelPlaceholder} aria-label={`${label} test model`} />
-        <Button size="sm" variant="outline" disabled={!configured || !testModel.trim()} loading={test.isPending} onClick={() => { setTestResult(""); test.mutate(undefined); }}>Test connection</Button>
+        <Button size="sm" variant="outline" disabled={!configured} loading={test.isPending} onClick={() => { setTestResult(""); test.mutate(undefined); }}>Test connection</Button>
+        <Button size="sm" disabled={!configured} loading={useEverywhere.isPending} onClick={() => useEverywhere.mutate(undefined)}>Use for all features</Button>
       </div>
       {testResult && <p role="status" className="mt-2 text-xs text-fg-muted">{testResult}</p>}
     </div>

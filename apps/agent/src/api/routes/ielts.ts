@@ -6,6 +6,11 @@ import { AppError, ValidationError } from "../errors";
 
 export const ieltsRoutes = new Hono<AppEnv>();
 
+// A passage, ten questions and an answer key do not fit in the chat reply limit (1024 by default).
+const IELTS_GENERATE_TOKENS = 8000;
+const IELTS_ASSESS_TOKENS = 4000;
+const IELTS_TIMEOUT_MS = 120_000;
+
 const sectionSchema = z.enum(["reading", "listening", "writing", "speaking"]);
 const generateSchema = z.object({
   section: sectionSchema,
@@ -61,7 +66,8 @@ const assessmentSchema = z.object({
 
 function parseJson(text: string): unknown {
   const cleaned = text.trim().replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "");
-  try { return JSON.parse(cleaned); }
+  // Models often write null for fields that do not apply; treat those as absent.
+  try { return JSON.parse(cleaned, (_key, value: unknown) => value === null ? undefined : value); }
   catch { throw new AppError("AI_UNAVAILABLE", "The AI returned invalid JSON. Please generate or grade again."); }
 }
 
@@ -130,10 +136,10 @@ ieltsRoutes.post("/ielts/tests/generate", async (c) => {
     const result = await provider.generate({
       system,
       messages: [{ role: "user", content: JSON.stringify({ section: input.section, difficulty: input.difficulty, focus: input.focus }) }],
-      maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 5000),
+      maxOutputTokens: IELTS_GENERATE_TOKENS,
       temperature: 0.35,
       responseFormat: "json_object",
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(IELTS_TIMEOUT_MS),
     });
     services.usage.record(result.usage);
     const parsed = generatedTestSchema.safeParse(parseJson(result.text));
@@ -215,10 +221,10 @@ ieltsRoutes.post("/ielts/tests/:id/submit", async (c) => {
       const result = await provider.generate({
         system,
         messages: [{ role: "user", content: JSON.stringify({ section: row.section, task: test.task_prompt ?? test.speaking_parts, response: input.response_text, response_word_count: input.response_text.trim().split(/\s+/).filter(Boolean).length }) }],
-        maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
+        maxOutputTokens: IELTS_ASSESS_TOKENS,
         temperature: 0,
         responseFormat: "json_object",
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(IELTS_TIMEOUT_MS),
       });
       c.env.agent.services.usage.record(result.usage);
       const parsedResult = assessmentSchema.safeParse(parseJson(result.text));
@@ -307,10 +313,10 @@ ieltsRoutes.post("/ielts/imported/assess", async (c) => {
           response_word_count: input.response_text.split(/\s+/).filter(Boolean).length,
         }),
       }],
-      maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 2500),
+      maxOutputTokens: IELTS_ASSESS_TOKENS,
       temperature: 0,
       responseFormat: "json_object",
-      signal: AbortSignal.timeout(45_000),
+      signal: AbortSignal.timeout(IELTS_TIMEOUT_MS),
     });
     services.usage.record(result.usage);
     const parsedResult = assessmentSchema.safeParse(parseJson(result.text));
