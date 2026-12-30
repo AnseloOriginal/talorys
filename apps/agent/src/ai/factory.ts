@@ -8,5 +8,5 @@ export function externalProvider(id: ExternalAIProviderId, model: string, apiKey
   const info = AI_PROVIDERS[id];
   return info.protocol === "anthropic"
     ? new AnthropicProvider(id, model, apiKey, info.baseUrl!, info.minOutputTokens)
-    : new OpenAICompatibleProvider(id, model, apiKey, info.baseUrl!);
+    : new OpenAICompatibleProvider(id, model, apiKey, info.baseUrl!, info.minOutputTokens);
 }
