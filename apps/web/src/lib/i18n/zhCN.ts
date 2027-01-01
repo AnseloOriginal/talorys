@@ -731,6 +731,7 @@ export const zhCN = {
   "chat.actionsTaken": "已执行的操作",
   "chat.thinking": "思考中",
   "chat.stopped": "已停止。",
+  "chat.copyTranscript": "复制对话记录",
   "chat.copyResponse": "复制回复",
   "chat.composerPlaceholder": "向 Talorys 提问任何问题…",
   "chat.composerLabel": "消息",

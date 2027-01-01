@@ -170,6 +170,9 @@ export interface ToolActivity {
   label: string;
   status: "running" | "success" | "error";
   error?: string;
+  /** Arguments and result as JSON text (secrets masked, length capped), kept for debugging. */
+  input?: string;
+  output?: string;
   /** Set when a destructive tool call is waiting for (or got) the owner's approval. */
   approval?: PendingAction;
   /** Set when the agent proposed a task plan; tasks exist only after the owner confirms it. */
@@ -183,6 +186,8 @@ export const toolActivitySchema = z.object({
   label: z.string(),
   status: z.enum(["running", "success", "error"]),
   error: z.string().optional(),
+  input: z.string().optional(),
+  output: z.string().optional(),
   approval: z
     .object({
       id: z.string(),

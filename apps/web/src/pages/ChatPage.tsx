@@ -31,6 +31,7 @@ import { usePageTitle } from "../hooks/pageTitle";
 import { api, streamChat } from "../lib/api";
 import { notifyChatFailure, notifyChatTurn } from "../lib/chatAlerts";
 import { cn, copyText, relativeTime } from "../lib/utils";
+import { formatTranscript } from "../lib/transcript";
 import { type I18n, type PlainMessageKey, useI18n } from "../lib/i18n";
 import { translate } from "../lib/i18n/core";
 import { translateApiError } from "../lib/i18n/errors";
@@ -233,6 +234,19 @@ export function ChatPage() {
           conversation={conversation.data?.conversation}
           onOpenHistory={() => setHistoryOpen(true)}
           onNew={() => navigate("/chat")}
+          transcript={() => {
+            // Include a reply that is streaming, or failed before the server saved it.
+            const unsaved = streamHere && !messages.some((m) => m.id === streamHere.assistantId) ? streamHere : null;
+            const extra: Parameters<typeof formatTranscript>[1] = [];
+            if (unsaved?.userText && !messages.some((m) => m.id === unsaved.userMessageId)) {
+              extra.push({ role: "user", content: unsaved.userText, tools: [], status: "complete", error: null });
+            }
+            if (unsaved) {
+              extra.push({ role: "assistant", content: unsaved.text, tools: unsaved.tools, status: unsaved.error ? "error" : "complete", error: unsaved.error });
+            }
+            return formatTranscript(conversation.data?.conversation.title ?? t("chat.newConversation"), [...messages, ...extra]);
+          }}
+          canCopy={messages.length > 0 || !!streamHere}
         />
 
         <div
@@ -299,12 +313,17 @@ function ChatHeader({
   conversation,
   onOpenHistory,
   onNew,
+  transcript,
+  canCopy,
 }: {
   conversation?: Conversation;
   onOpenHistory: () => void;
   onNew: () => void;
+  transcript: () => string;
+  canCopy: boolean;
 }) {
   const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
   // With no conversation open, the greeting is the page's main heading.
   const Title = conversation ? "h1" : "h2";
   return (
@@ -317,6 +336,23 @@ function ChatHeader({
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <ChatUsage />
+        {canCopy && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={t("chat.copyTranscript")}
+            title={t("chat.copyTranscript")}
+            onClick={() =>
+              void copyText(transcript()).then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              })
+            }
+          >
+            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+            <span className="hidden sm:inline">{copied ? t("common.copied") : t("chat.copyTranscript")}</span>
+          </Button>
+        )}
         <Button variant="ghost" size="sm" onClick={onNew}>
           <Plus className="h-4 w-4" />
           <span className="hidden sm:inline">{t("chat.newChat")}</span>

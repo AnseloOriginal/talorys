@@ -732,6 +732,7 @@ export const ko = {
   "chat.actionsTaken": "실행한 작업",
   "chat.thinking": "생각하는 중",
   "chat.stopped": "중단되었습니다.",
+  "chat.copyTranscript": "대화 기록 복사",
   "chat.copyResponse": "답변 복사",
   "chat.composerPlaceholder": "Talorys에게 무엇이든 물어보세요…",
   "chat.composerLabel": "메시지",

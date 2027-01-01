@@ -261,6 +261,7 @@ export class AgentRunner {
             name: event.name,
             label: toolLabel(turnTools.find(event.name), event.name, event.input),
             status: "running",
+            input: debugJson(event.input),
           };
           tools.push(activity);
           yield { type: "tool", tool: { ...activity } };
@@ -268,6 +269,7 @@ export class AgentRunner {
           const activity = tools.find((t) => t.id === event.id);
           if (activity) {
             activity.status = event.error ? "error" : "success";
+            if (!event.error) activity.output = debugJson(event.output);
             if (event.error) activity.error = event.error.slice(0, 300);
             const approval = turnTools.approvalFor(event.id);
             if (approval) activity.approval = approval;
@@ -354,6 +356,21 @@ export class AgentRunner {
     s.usage.increment({ tool_calls: executor.callCount });
     return text.trim() || "(No output)";
   }
+}
+
+const DEBUG_JSON_LIMIT = 4000;
+const SECRET_KEY = /pass(word)?$|secret|token$|authorization|api[_-]?key|cookie/i;
+
+/** Tool data stored with a message for the copyable transcript. */
+export function debugJson(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  let json: string;
+  try {
+    json = JSON.stringify(value, (key, item) => (SECRET_KEY.test(key) && typeof item === "string" ? "[hidden]" : item)) ?? "null";
+  } catch {
+    return undefined;
+  }
+  return json.length > DEBUG_JSON_LIMIT ? `${json.slice(0, DEBUG_JSON_LIMIT)}… [cut, ${json.length} characters]` : json;
 }
 
 function aiLimitReached(max: number): AppError {

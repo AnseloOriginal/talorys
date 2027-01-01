@@ -831,6 +831,7 @@ export const pl = {
   "chat.actionsTaken": "Wykonane akcje",
   "chat.thinking": "Myślenie",
   "chat.stopped": "Zatrzymano.",
+  "chat.copyTranscript": "Kopiuj transkrypt",
   "chat.copyResponse": "Kopiuj odpowiedź",
   "chat.composerPlaceholder": "Zapytaj Talorys o cokolwiek…",
   "chat.composerLabel": "Wiadomość",

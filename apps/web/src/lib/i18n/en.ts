@@ -739,6 +739,7 @@ export const en = {
   "chat.actionsTaken": "Actions taken",
   "chat.thinking": "Thinking",
   "chat.stopped": "Stopped.",
+  "chat.copyTranscript": "Copy transcript",
   "chat.copyResponse": "Copy response",
   "chat.composerPlaceholder": "Ask Talorys anything…",
   "chat.composerLabel": "Message",
