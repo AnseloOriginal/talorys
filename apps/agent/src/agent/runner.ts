@@ -87,6 +87,13 @@ function withApprovalOutcomes(m: ChatMessage): ChatMessage {
   return notes.length ? { ...m, content: `${m.content}\n\n${notes.join("\n")}`.trim() } : m;
 }
 
+const UNCHANGED_NOTICE = "\n\n**Note: nothing was actually changed in this reply.** Ask me to try again.";
+
+/** Whether an English reply says it has already changed something. */
+export function claimsChange(text: string): boolean {
+  return /\bDone!|\bI(?:'|’)?ve (?:now |also |successfully )?(?:updated|added|removed|deleted|renamed|changed|created|moved)\b/i.test(text);
+}
+
 /** Runs agent turns: context assembly, provider streaming, tool execution, persistence. */
 export class AgentRunner {
   constructor(
@@ -293,6 +300,12 @@ export class AgentRunner {
         text = tools.some((t) => t.plan)
           ? "I've proposed a plan for you to review. Nothing is created until you confirm it."
           : tools.some((t) => t.status === "success") ? "Done." : "I wasn't able to produce a response. Please try rephrasing.";
+      }
+      // Small models sometimes report a change they never made. Say so rather than let it stand.
+      const acted = tools.some((t) => t.status === "success" && turnTools.find(t.name)?.permission !== "read");
+      if (!acted && claimsChange(text)) {
+        text += UNCHANGED_NOTICE;
+        yield { type: "text", delta: UNCHANGED_NOTICE };
       }
       yield { type: "done", message: finish("complete", null) };
     } catch (error) {

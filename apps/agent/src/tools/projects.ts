@@ -93,4 +93,26 @@ export const projectDetailTools = [
       return { updated: { id: m.id, name: m.name, status: m.status } };
     },
   }),
+  defineTool({
+    name: "delete_milestone",
+    description: "Propose deleting a milestone. Its tasks are kept. The owner must approve it in the app before anything is deleted.",
+    permission: "destructive",
+    maxCallsPerTurn: 5,
+    input: z.object({ project, milestone: z.string().min(1).max(200).describe("Milestone name or id") }),
+    label: (i) => `Proposing to delete milestone “${i.milestone}”`,
+    prepare: (i, ctx) => {
+      const id = resolveMilestone(i.milestone, requireProject(i.project, ctx).id, ctx);
+      return { targetId: id, summary: `Delete milestone “${ctx.services.milestones.get(id)!.name}” (its tasks are kept)` };
+    },
+    snapshot: (id, ctx) => {
+      const m = ctx.services.milestones.get(id);
+      return m && [m.name, m.description, m.due_at];
+    },
+    commit: (id, ctx) => {
+      const m = ctx.services.milestones.get(id);
+      if (!m) throw new ToolError("This milestone no longer exists.");
+      ctx.services.milestones.delete(id);
+      ctx.services.activity.record("milestone.deleted", `Deleted milestone “${m.name}” (approved agent action)`);
+    },
+  }),
 ];
