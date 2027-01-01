@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
-import { getZonedParts, type DailyPlan, type Task, type TodayEventsSummary, type TodayProject, type TodaySuggestion } from "@talorys/shared";
-import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, Lightbulb, MessageSquare, Plus, Sparkles, RefreshCw, Webhook, X } from "lucide-react";
-import { OnboardingCard } from "../components/OnboardingCard";
+import { getZonedParts, type DailyPlan, type Task, type TodayEventsSummary, type TodayProject } from "@talorys/shared";
+import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, MessageSquare, Plus, Sparkles, RefreshCw, Webhook } from "lucide-react";
 import { TaskEditor } from "../components/TaskEditor";
 import { actionTypeKey, EventStatusBadge } from "../components/events/EventLabels";
 import { Badge, Button, ErrorNotice } from "../components/ui";
@@ -30,7 +29,6 @@ export default function TodayPage() {
   const settings = useSettings();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Task | null>(null);
-  const [suggestionVisible, setSuggestionVisible] = useState(true);
   const [customizing] = useState(false);
   const [sections, setSections] = useState<DashboardSection[]>(() => {
     try { const raw = localStorage.getItem(DASHBOARD_KEY); const value: unknown = raw ? JSON.parse(raw) : DASHBOARD_SECTIONS; return Array.isArray(value) ? DASHBOARD_SECTIONS.filter((key) => value.includes(key)) : [...DASHBOARD_SECTIONS]; }
@@ -87,11 +85,9 @@ export default function TodayPage() {
         <TodayLoading />
       ) : (
         <div className="space-y-6 animate-fade-in">
-          <OnboardingCard />
-          {data.suggestion && suggestionVisible && <SuggestionCard suggestion={data.suggestion} onDismiss={() => setSuggestionVisible(false)} />}
           <section className="overflow-hidden rounded-xl border border-accent/25 bg-accent-soft">
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
-              <div className="flex items-start gap-3"><Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-accent" /><div><h2 className="text-sm font-semibold">What should I work on today?</h2><p className="mt-1 max-w-2xl text-sm text-fg-muted">Talorys' daily planner ranks your existing tasks using AI, deadlines, priorities, your available work hours and feedback on previous recommendations. It never changes your tasks.</p></div></div>
+              <h2 className="text-sm font-semibold">What should I work on today?</h2>
               <Button onClick={() => generatePlan.mutate()} loading={generatePlan.isPending} disabled={generatePlan.isPending || !planDate}>
                 {dailyPlan.data ? <RefreshCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
                 {dailyPlan.data ? "Regenerate plan" : "Get recommendations"}
@@ -251,43 +247,6 @@ function ProjectRow({ project, timezone }: { project: TodayProject; timezone: st
         {project.overdue_tasks > 0 ? <Badge tone="danger">{t("today.projectOverdue", { count: project.overdue_tasks })}</Badge> : project.due_soon_tasks > 0 ? <Badge tone="warning">{t("today.projectDueSoon", { count: project.due_soon_tasks })}</Badge> : <ArrowUpRight className="mt-0.5 h-4 w-4 text-fg-subtle" />}
       </Link>
     </li>
-  );
-}
-
-function SuggestionCard({ suggestion, onDismiss }: { suggestion: TodaySuggestion; onDismiss: () => void }) {
-  const { t } = useI18n();
-  let title: string;
-  let body: string;
-  let to: string;
-  let action: string;
-  if (suggestion.kind === "review_overdue") {
-    title = t("today.suggestionTitle");
-    body = t("today.suggestionOverdue", { count: suggestion.count });
-    to = "/tasks?view=overdue";
-    action = t("today.reviewTasks");
-  } else if (suggestion.kind === "plan_project") {
-    title = t("today.suggestionTitle");
-    body = t("today.suggestionPlan", { count: suggestion.count, project: suggestion.project_name });
-    const prompt = t("today.planPrompt", { project: suggestion.project_name, count: suggestion.count });
-    to = `/chat?prompt=${encodeURIComponent(prompt)}`;
-    action = t("today.askForPlan");
-  } else if (suggestion.kind === "review_project") {
-    title = t("today.suggestionTitle");
-    body = t("today.suggestionProject", { count: suggestion.count, project: suggestion.project_name });
-    to = `/projects/${suggestion.project_id}`;
-    action = t("today.reviewProject");
-  } else {
-    title = t("today.suggestionStartTitle");
-    body = t("today.suggestionStart");
-    to = "/tasks?new=1";
-    action = t("today.addFirstTask");
-  }
-  return (
-    <section aria-label={title} className="relative flex items-start gap-3 rounded-xl border border-accent/25 bg-accent-soft px-4 py-3.5">
-      <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
-      <div className="min-w-0 flex-1 pr-6"><h2 className="text-sm font-semibold">{title}</h2><p className="mt-0.5 text-sm leading-5 text-fg-muted">{body}</p><Link to={to} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">{action}<ArrowRight className="h-3.5 w-3.5" /></Link></div>
-      <button type="button" onClick={onDismiss} className="absolute right-2 top-2 rounded-md p-1.5 text-fg-subtle hover:bg-surface hover:text-fg" aria-label={t("common.dismiss")}><X className="h-4 w-4" /></button>
-    </section>
   );
 }
 
