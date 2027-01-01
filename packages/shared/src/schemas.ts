@@ -883,3 +883,10 @@ export interface UsageCounters {
   unpriced_calls: number;
   mock_calls: number;
 }
+
+const projectIds = z.array(z.string().min(1).max(100)).max(12);
+export const weekPlanSchema = z.object({
+  anchors: projectIds,
+  days: z.record(z.enum(WEEKDAYS), z.object({ core: z.string().min(1).max(100).nullable(), extras: projectIds })),
+});
+export type WeekPlan = z.infer<typeof weekPlanSchema>;

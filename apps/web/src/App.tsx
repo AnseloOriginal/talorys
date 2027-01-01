@@ -16,6 +16,7 @@ const TasksPage = lazy(() => import("./pages/TasksPage"));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
 const BucketListPage = lazy(() => import("./pages/BucketListPage"));
 const FinancePage = lazy(() => import("./pages/FinancePage"));
+const WeekPage = lazy(() => import("./pages/WeekPage"));
 const IELTSPage = lazy(() => import("./pages/IELTSPage"));
 const NotesPage = lazy(() => import("./pages/NotesPage"));
 const AutomationsPage = lazy(() => import("./pages/AutomationsPage"));
@@ -63,6 +64,7 @@ export function App() {
           <Route path="automations" element={<Lazy><AutomationsPage /></Lazy>} />
           <Route path="events" element={<Lazy><EventsPage /></Lazy>} />
           <Route path="reports" element={<Lazy><ReportsPage /></Lazy>} />
+          <Route path="week" element={<Lazy><WeekPage /></Lazy>} />
           <Route path="planner" element={<Lazy><PlannerPage /></Lazy>} />
           <Route path="settings" element={<Lazy><SettingsPage /></Lazy>} />
           <Route path="settings/mcp-oauth" element={<Lazy><McpOAuthCallback /></Lazy>} />

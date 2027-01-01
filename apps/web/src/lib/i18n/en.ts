@@ -42,6 +42,7 @@ export const en = {
   "nav.events": "Events",
   "nav.reports": "Reports",
   "nav.planner": "Planner",
+  "nav.week": "Week board",
   "nav.plan": "Plan",
   "nav.library": "Library",
   "nav.life": "Life",
