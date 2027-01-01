@@ -2,6 +2,29 @@ import { describe, expect, it } from "vitest";
 import { inAgent, loggedIn } from "./helpers";
 
 describe("ActivityWatch ingestion and classification", () => {
+  it("extends a re-sent event's duration and never shrinks it", async () => {
+    await inAgent((agent) => {
+      const records = agent.services.activityRecords;
+      const event = {
+        bucket_id: "aw-watcher-window_growth",
+        bucket_client: "aw-watcher-window",
+        bucket_type: "currentwindow",
+        event_id: "7",
+        timestamp: new Date().toISOString(),
+        duration: 5,
+        data: { app: "Code.exe", title: "growing" },
+      };
+      try {
+        records.ingest([event]);
+        records.ingest([{ ...event, duration: 90 }]);
+        records.ingest([{ ...event, duration: 10 }]);
+        expect(records.pending(10).find((row) => row.event_id === "7")!.duration_seconds).toBe(90);
+      } finally {
+        records.clearAll();
+      }
+    });
+  });
+
   it("deduplicates bucket events, matches work and reports active versus idle time", async () => {
     await inAgent((agent) => {
       const s = agent.services;

@@ -7,6 +7,9 @@ use std::time::Duration;
 use tauri::State;
 use tokio_util::sync::CancellationToken;
 
+#[cfg(desktop)]
+mod desktop;
+
 #[derive(Default)]
 struct DesktopStreamRegistry {
     active: Mutex<HashMap<String, CancellationToken>>,
@@ -241,6 +244,36 @@ struct ActivityWatchBatch {
     error: Option<String>,
 }
 
+const FIRST_SYNC_EVENTS: usize = 500;
+const MAX_BACKLOG_EVENTS: usize = 32_000;
+
+fn event_id_of(row: &serde_json::Value) -> Option<i64> {
+    let id = row.get("id")?;
+    id.as_i64().or_else(|| id.as_str().and_then(|value| value.parse().ok()))
+}
+
+/// ActivityWatch returns the newest events first. Widen the request until it reaches
+/// the cursor, so events recorded while Talorys was not running are not skipped.
+async fn fetch_events(client: &Client, url: Url, cursor: i64) -> Option<Vec<serde_json::Value>> {
+    let mut limit = FIRST_SYNC_EVENTS;
+    loop {
+        let mut page = url.clone();
+        page.query_pairs_mut().append_pair("limit", &limit.to_string());
+        let response = client.get(page).send().await.ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        let rows: Vec<serde_json::Value> = response.json().await.ok()?;
+        let reached = cursor == 0
+            || rows.len() < limit
+            || rows.iter().filter_map(event_id_of).any(|id| id <= cursor);
+        if reached || limit >= MAX_BACKLOG_EVENTS {
+            return Some(rows);
+        }
+        limit *= 4;
+    }
+}
+
 /// Reads ActivityWatch only through loopback. Raw records never leave this Rust command
 /// unless the frontend explicitly forwards them to the authenticated Talorys API.
 #[tauri::command]
@@ -325,22 +358,14 @@ async fn activitywatch_collect(
             segments.push(&bucket_id);
             segments.push("events");
         }
-        events_url.query_pairs_mut().append_pair("limit", "500");
-        let response = match client.get(events_url).send().await {
-            Ok(response) if response.status().is_success() => response,
-            _ => continue,
-        };
-        let rows: Vec<serde_json::Value> = match response.json().await {
-            Ok(rows) => rows,
-            Err(_) => continue,
-        };
+        let cursor = *latest_event_ids.get(&bucket_id).unwrap_or(&0);
+        let Some(rows) = fetch_events(&client, events_url, cursor).await else { continue };
         let after_id = *latest_event_ids.get(&bucket_id).unwrap_or(&0);
         let mut highest_id = after_id;
         for row in rows {
-            let event_id = row.get("id").and_then(|value| value.as_i64())
-                .or_else(|| row.get("id").and_then(|value| value.as_str()).and_then(|value| value.parse::<i64>().ok()));
-            let Some(event_id) = event_id else { continue };
-            if event_id <= after_id { continue; }
+            let Some(event_id) = event_id_of(&row) else { continue };
+            // Re-send the cursor event too: ActivityWatch may have extended its duration.
+            if event_id < after_id { continue; }
             let Some(timestamp) = row.get("timestamp").and_then(|value| value.as_str()) else { continue };
             let duration = row.get("duration").and_then(|value| value.as_f64()).unwrap_or(0.0);
             let data = row.get("data").cloned().unwrap_or(serde_json::Value::Null);
@@ -370,7 +395,11 @@ async fn activitywatch_collect(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Single instance must be the first plugin registered.
+    #[cfg(desktop)]
+    let builder = desktop::setup(builder);
+    builder
         .manage(DesktopStreamRegistry::default())
         .invoke_handler(tauri::generate_handler![desktop_api_request, desktop_api_stream, desktop_api_cancel_stream, activitywatch_collect])
         .run(tauri::generate_context!())

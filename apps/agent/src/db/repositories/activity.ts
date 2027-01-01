@@ -70,7 +70,20 @@ export class ActivityRepository {
           timestamp,
         );
         if (result.changes > 0) inserted++;
-        else duplicates++;
+        else {
+          duplicates++;
+          // ActivityWatch keeps extending its latest event under the same id, so a re-sent
+          // event may be longer than the stored one. Never shrink; keep the classification.
+          this.db.run(
+            `UPDATE tal_activity_events SET duration_seconds = ?, updated_at = ?
+             WHERE bucket_id = ? AND event_id = ? AND duration_seconds < ?`,
+            event.duration,
+            timestamp,
+            event.bucket_id,
+            event.event_id,
+            event.duration,
+          );
+        }
       }
     });
     return { inserted, duplicates };
