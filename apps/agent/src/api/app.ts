@@ -22,6 +22,7 @@ import { financeRoutes } from "./routes/finance";
 import { availabilityRoutes } from "./routes/availability";
 import { plannerRoutes } from "./routes/planner";
 import { ieltsRoutes } from "./routes/ielts";
+import { connectRoutes } from "../remote/connect";
 
 export interface AppEnv {
   Bindings: { agent: TalorysAgent; env: Env };
@@ -70,6 +71,7 @@ export function createApi() {
   app.route("/", pushRoutes);
   app.route("/", remoteRoutes);
   app.route("/", mcpRoutes);
+  app.route("/", connectRoutes);
   app.route("/", eventRoutes);
 
   return app;

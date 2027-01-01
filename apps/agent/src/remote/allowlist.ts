@@ -7,7 +7,7 @@ export const REMOTE_DENIED_SEGMENTS: readonly string[] = ["reviews", "history", 
 const COLLECTIONS = new Set(["tasks", "notes", "automations", "memories"]);
 const COLLECTION_METHODS = new Set(["GET", "POST"]);
 const ITEM_METHODS = new Set(["GET", "PATCH", "DELETE"]);
-const EXACT = new Set(["GET /api/semantic/search", "GET /api/health"]);
+const EXACT = new Set(["GET /api/semantic/search", "GET /api/health", "GET /api/connect", "POST /api/connect"]);
 
 /**
  * Default deny: true only for the method and exact raw pathname pairs a Bearer token may call.

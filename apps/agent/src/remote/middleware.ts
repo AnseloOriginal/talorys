@@ -81,7 +81,8 @@ export const remoteAuth: MiddlewareHandler<AppEnv> = async (c, next) => {
   remote.assertWithinRate(caller.id);
   const method = c.req.method;
   // Reads are not logged: they would flush the activity log, and `last_used_at` covers them.
-  const write = method !== "GET" && method !== "HEAD";
+  // MCP reads arrive as POSTs too. /api/connect filters tools by scope and logs its own writes.
+  const write = method !== "GET" && method !== "HEAD" && new URL(c.req.url).pathname !== "/api/connect";
   const deny = async (message: string): Promise<never> => {
     if (write) await recordRequest(c, caller, 403);
     throw new AppError("FORBIDDEN", message);
