@@ -1,12 +1,13 @@
 import { type FormEvent, useState } from "react";
-import { Link, useParams } from "react-router";
-import type { Project } from "@talorys/shared";
-import { ArrowLeft, ArrowUpRight, CheckCircle2, Circle, CircleDot, FolderKanban, MessageSquare, Plus } from "lucide-react";
+import { Link, useParams, useSearchParams } from "react-router";
+import type { Note, Project, Task } from "@talorys/shared";
+import { ArrowLeft, ArrowUpRight, Circle, CircleDot, FolderKanban, MessageSquare, Plus } from "lucide-react";
 import { Badge, Button, EmptyState, ErrorNotice, Input, PageHeader, Select, Spinner } from "../components/ui";
-import { keys, useApiMutation, useProject, useProjects, useProjectTasks, useProjectMilestones, useTimezone } from "../hooks/queries";
+import { keys, useApiMutation, useProject, useProjects, useProjectTasks, useProjectMilestones, useNotes, useTimezone } from "../hooks/queries";
 import { api, ApiError } from "../lib/api";
 import { formatDue } from "../lib/utils";
 import { useI18n } from "../lib/i18n";
+import { NoteEditor } from "./NotesPage";
 
 const STATUS_KEYS = {
   active: "projects.statusActive",
@@ -17,7 +18,7 @@ const STATUS_KEYS = {
 
 export default function ProjectsPage() {
   const { projectId } = useParams();
-  if (projectId) return <ProjectDetail id={projectId} />;
+  if (projectId) return <ProjectDetail key={projectId} id={projectId} />;
   return <ProjectList />;
 }
 
@@ -44,7 +45,7 @@ function ProjectList() {
       {error ? <ErrorNotice error={error} onRetry={() => void refetch()} /> : isLoading ? <div className="flex justify-center py-16"><Spinner /></div> : !projects.length ? (
         <EmptyState icon={<FolderKanban className="h-9 w-9" />} title={t("projects.emptyTitle")}>{t("projects.emptyBody")}</EmptyState>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid gap-3">
           {projects.map((project) => (
             <li key={project.id}>
               <Link to={`/projects/${project.id}`} className="block h-full rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong hover:bg-subtle">
@@ -70,6 +71,8 @@ function ProjectDetail({ id }: { id: string }) {
   const detail = useProject(id);
   const tasks = useProjectTasks(id);
   const milestones = useProjectMilestones(id);
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "notes" ? "notes" : "plan";
   const [milestoneName, setMilestoneName] = useState("");
   const createMilestone = useApiMutation(
     (name: string) => api(`/projects/${id}/milestones`, { method: "POST", body: { name } }),
@@ -91,6 +94,17 @@ function ProjectDetail({ id }: { id: string }) {
 
   const { project, task_counts } = detail.data;
   const open = tasks.data ?? [];
+  const byId = new Map(open.map((task) => [task.id, task]));
+  // A subtask without its own milestone sits with its parent.
+  const milestoneOf = (task: Task): string | null => {
+    for (let current: Task | undefined = task, depth = 0; current && depth < 20; depth++) {
+      if (current.milestone_id) return current.milestone_id;
+      current = current.parent_task_id ? byId.get(current.parent_task_id) : undefined;
+    }
+    return null;
+  };
+  const known = new Set(milestones.data?.map((m) => m.id));
+  const loose = open.filter((task) => !known.has(milestoneOf(task) ?? ""));
   const planningPrompt = t("projects.planPrompt", { project: project.name });
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 md:px-8">
@@ -104,6 +118,15 @@ function ProjectDetail({ id }: { id: string }) {
           </Select>
         }
       />
+      <div role="tablist" className="mb-6 flex border-b border-border">
+        {(["plan", "notes"] as const).map((name) => (
+          <button key={name} type="button" role="tab" aria-selected={tab === name} onClick={() => setParams(name === "notes" ? { tab: name } : {}, { replace: true })}
+            className={`-mb-px h-11 flex-1 border-b-2 text-sm font-medium sm:flex-none sm:px-6 ${tab === name ? "border-accent text-accent" : "border-transparent text-fg-muted"}`}>
+            {name === "plan" ? "Plan" : "Notes"}
+          </button>
+        ))}
+      </div>
+      {tab === "notes" ? <ProjectNotes projectId={id} /> : <>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-border bg-surface p-4"><p className="text-2xl font-semibold tabular-nums">{task_counts.open}</p><p className="mt-1 text-xs text-fg-muted">{t("projects.openTasks")}</p></div>
         <div className="rounded-xl border border-border bg-surface p-4"><p className="text-2xl font-semibold tabular-nums">{task_counts.completed}</p><p className="mt-1 text-xs text-fg-muted">{t("projects.completedTasks")}</p></div>
@@ -133,7 +156,7 @@ function ProjectDetail({ id }: { id: string }) {
         ) : !milestones.data?.length ? (
           <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-fg-muted">No milestones yet. Add one to organize this project's work.</p>
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
+          <ul className="grid gap-3">
             {milestones.data.map((milestone) => (
               <li key={milestone.id} className="rounded-xl border border-border bg-surface p-4">
                 <div className="flex items-start justify-between gap-2">
@@ -149,32 +172,102 @@ function ProjectDetail({ id }: { id: string }) {
                   <div className="h-full rounded-full bg-accent" style={{ width: `${milestone.progress}%` }} />
                 </div>
                 {milestone.due_at && <p className="mt-2 text-xs text-fg-subtle">Due {formatDue(milestone.due_at, tz, i18n.locale)}</p>}
+                <TaskRows projectId={id} tasks={open.filter((task) => milestoneOf(task) === milestone.id)} />
+                <AddTask projectId={id} milestoneId={milestone.id} />
                 <Link to={`/chat?prompt=${encodeURIComponent(`Help me plan the tasks for milestone "${milestone.name}" in project "${project.name}".`)}`} className="mt-3 inline-flex text-xs font-medium text-accent hover:underline">Plan milestone tasks <ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link>
               </li>
             ))}
           </ul>
         )}
       </section>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{t("projects.nextTasks")}</h2>
-        <Link to={`/tasks?project=${id}&new=1`} className="inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline"><Plus className="h-4 w-4" />{t("projects.addTask")}</Link>
-      </div>
-      {!open.length ? (
-        <EmptyState icon={<CheckCircle2 className="h-9 w-9" />} title={t("projects.noOpenTasks")} action={<Link to={`/tasks?project=${id}&new=1`} className="text-sm font-medium text-accent hover:underline">{t("projects.addFirstTask")}</Link>}>{t("projects.noOpenBody")}</EmptyState>
-      ) : (
+      <section className="rounded-xl border border-border bg-surface p-4">
+        <h2 className="text-sm font-semibold">Tasks without a milestone</h2>
+        <TaskRows projectId={id} tasks={loose} milestones={milestones.data} />
+        <AddTask projectId={id} />
+      </section>
+      <Link to={`/tasks?project=${id}&view=open`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">{t("projects.allTasks")}<ArrowUpRight className="h-4 w-4" /></Link>
+      </>}
+    </div>
+  );
+}
+
+const taskInvalidates = (projectId: string) => [keys.tasks, keys.today, keys.projectDetails, keys.projectMilestones(projectId)];
+
+function TaskRows({ projectId, tasks, milestones }: { projectId: string; tasks: Task[]; milestones?: { id: string; name: string }[] }) {
+  const i18n = useI18n();
+  const tz = useTimezone();
+  const change = useApiMutation((v: { id: string; body: Partial<Task> }) => api(`/tasks/${v.id}`, { method: "PATCH", body: v.body }), { invalidate: taskInvalidates(projectId) });
+  if (!tasks.length) return null;
+  return (
+    <ul className="mt-2 divide-y divide-border">
+      {tasks.map((task) => (
+        <li key={task.id} className="flex items-center gap-2">
+          <button type="button" aria-label={`Complete ${task.title}`} disabled={change.isPending} onClick={() => change.mutate({ id: task.id, body: { status: "done" } })} className="flex h-11 w-8 shrink-0 items-center">
+            {task.status === "in_progress" ? <CircleDot className="h-5 w-5 text-accent" /> : <Circle className="h-5 w-5 text-fg-subtle" />}
+          </button>
+          <Link to={`/tasks?project=${projectId}&task=${task.id}`} className="min-w-0 flex-1 py-2 text-[15px] [overflow-wrap:anywhere]">
+            {task.title}
+            {task.due_at && <span className="block text-xs text-fg-subtle">{formatDue(task.due_at, tz, i18n.locale)}</span>}
+          </Link>
+          {!!milestones?.length && (
+            <Select value="" onChange={(e) => change.mutate({ id: task.id, body: { milestone_id: e.target.value } })} aria-label={`Move ${task.title} to a milestone`} className="h-8 w-24 shrink-0 text-xs">
+              <option value="" disabled>Move to</option>
+              {milestones.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </Select>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AddTask({ projectId, milestoneId }: { projectId: string; milestoneId?: string }) {
+  const [title, setTitle] = useState("");
+  const create = useApiMutation((value: string) => api("/tasks", { method: "POST", body: { title: value, project_id: projectId, milestone_id: milestoneId ?? null } }), {
+    invalidate: taskInvalidates(projectId),
+    onSuccess: () => setTitle(""),
+  });
+  return (
+    <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim() && !create.isPending) create.mutate(title.trim()); }}>
+      <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="Add a task" aria-label="New task title" />
+      <Button type="submit" variant="secondary" disabled={!title.trim()} loading={create.isPending} aria-label="Add task"><Plus className="h-4 w-4" /></Button>
+    </form>
+  );
+}
+
+function ProjectNotes({ projectId }: { projectId: string }) {
+  const [params, setParams] = useSearchParams();
+  const noteId = params.get("note");
+  const notes = useNotes();
+  const create = useApiMutation(() => api<{ note: Note }>("/notes", { method: "POST", body: { title: "Untitled", content: "", project_id: projectId } }), {
+    invalidate: [["notes"]],
+    onSuccess: (r) => setParams({ tab: "notes", note: r.note.id, edit: "1" }),
+  });
+  const back = () => setParams({ tab: "notes" });
+  if (noteId) return (
+    <>
+      <button type="button" onClick={back} className="mb-3 hidden items-center gap-1.5 text-sm font-medium text-fg-muted md:inline-flex"><ArrowLeft className="h-4 w-4" />All project notes</button>
+      <div className="h-[70dvh] overflow-hidden rounded-xl border border-border bg-surface"><NoteEditor key={noteId} id={noteId} onBack={back} /></div>
+    </>
+  );
+  if (notes.error) return <ErrorNotice error={notes.error} onRetry={() => void notes.refetch()} />;
+  if (notes.isLoading) return <div className="flex justify-center py-12"><Spinner /></div>;
+  const mine = (notes.data ?? []).filter((note) => note.project_id === projectId);
+  return (
+    <>
+      <Button onClick={() => create.mutate(undefined)} loading={create.isPending} className="mb-3"><Plus className="h-4 w-4" />New note</Button>
+      {!mine.length ? <p className="text-sm text-fg-muted">No notes for this project yet.</p> : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-          {open.map((task) => (
-            <li key={task.id}>
-              <Link to={`/tasks?project=${id}&task=${task.id}`} className="flex items-start gap-3 px-4 py-3 hover:bg-subtle">
-                {task.status === "in_progress" ? <CircleDot className="mt-0.5 h-5 w-5 shrink-0 text-accent" /> : <Circle className="mt-0.5 h-5 w-5 shrink-0 text-fg-subtle" />}
-                <span className="min-w-0 flex-1"><span className="block text-[15px]">{task.title}</span>{task.due_at && <span className="mt-0.5 block text-xs text-fg-subtle">{formatDue(task.due_at, tz, i18n.locale)}</span>}</span>
-                <ArrowUpRight className="mt-1 h-4 w-4 shrink-0 text-fg-subtle" />
-              </Link>
+          {mine.map((note) => (
+            <li key={note.id}>
+              <button type="button" onClick={() => setParams({ tab: "notes", note: note.id })} className="block w-full px-4 py-3 text-left hover:bg-subtle">
+                <span className="block text-[15px] font-medium">{note.title || "Untitled"}</span>
+                <span className="block truncate text-xs text-fg-muted">{note.content.slice(0, 120)}</span>
+              </button>
             </li>
           ))}
         </ul>
       )}
-      <Link to={`/tasks?project=${id}&view=open`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">{t("projects.allTasks")}<ArrowUpRight className="h-4 w-4" /></Link>
-    </div>
+    </>
   );
 }

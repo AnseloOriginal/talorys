@@ -118,7 +118,7 @@ export function autosaveDelay(failures: number): number {
   return Math.min(1000 * 2 ** failures, 60_000);
 }
 
-function NoteEditor({ id, onBack }: { id: string; onBack: () => void }) {
+export function NoteEditor({ id, onBack }: { id: string; onBack: () => void }) {
   const { t } = useI18n();
   const projects = useProjects();
   const [note, setNote] = useState<Note | null>(null);
