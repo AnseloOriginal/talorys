@@ -9,6 +9,8 @@ import type { MilestoneRepository } from "../db/repositories/milestones";
 import type { ProjectRepository } from "../db/repositories/notes";
 import type { TaskRepository } from "../db/repositories/tasks";
 import type { SettingsService } from "./settings";
+import { daySlots, isPlanned, localDay, projectOf, projectOrder, readWeek } from "./week";
+import { z } from "zod";
 import type { UsageService, ActivityLog } from "./usage";
 
 interface Candidate {
@@ -17,11 +19,6 @@ interface Candidate {
   milestoneName: string | null;
   estimatedMinutes: number;
   estimateSource: DailyPlanItem["estimate_source"];
-}
-
-interface AISelection {
-  task_ids: string[];
-  rationale?: Array<{ task_id: string; reason: string }>;
 }
 
 function localDateValid(value: string): boolean {
@@ -43,23 +40,14 @@ function minutesToTime(value: number): string {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
-function decodeAISelection(text: string): AISelection | null {
-  const clean = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+const selectionSchema = z.object({
+  task_ids: z.array(z.string()),
+  rationale: z.array(z.object({ task_id: z.string(), reason: z.string().transform((r) => r.slice(0, 200)) })).catch([]).default([]),
+});
+
+function decodeAISelection(text: string): z.infer<typeof selectionSchema> | null {
   try {
-    const value = JSON.parse(clean) as Record<string, unknown>;
-    if (!Array.isArray(value.task_ids)) return null;
-    return {
-      task_ids: value.task_ids.filter((id): id is string => typeof id === "string"),
-      rationale: Array.isArray(value.rationale)
-        ? value.rationale.flatMap((item) => {
-            if (!item || typeof item !== "object") return [];
-            const row = item as Record<string, unknown>;
-            return typeof row.task_id === "string" && typeof row.reason === "string"
-              ? [{ task_id: row.task_id, reason: row.reason.slice(0, 500) }]
-              : [];
-          })
-        : [],
-    };
+    return selectionSchema.parse(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)));
   } catch {
     return null;
   }
@@ -150,7 +138,12 @@ export class DailyPlanningService {
       Math.max(-240, Math.min(180, row.accepted * 60 - row.deferred * 80)),
     ]));
 
-    const candidates: Candidate[] = leaves.filter((task) => !deferredToday.has(task.id)).map((task) => {
+    const week = readWeek(this.settings, this.projects);
+    const slots = isPlanned(week) ? daySlots(week, effective.weekday) : null;
+    const byTaskId = new Map(allTasks.map((task) => [task.id, task]));
+    const slotOf = (task: Task) => slots?.get(projectOf(task, byTaskId) ?? "");
+
+    const candidates: Candidate[] = leaves.filter((task) => !deferredToday.has(task.id) && (!slots || slotOf(task))).map((task) => {
       const observed = learned.get(task.id);
       const estimateSource: Candidate["estimateSource"] = task.estimated_minutes
         ? "task_estimate"
@@ -165,6 +158,21 @@ export class DailyPlanningService {
         estimateSource,
       };
     }).sort((a, b) => (urgency(b.task, date, settings.timezone) + (preferenceBias.get(b.task.id) ?? 0)) - (urgency(a.task, date, settings.timezone) + (preferenceBias.get(a.task.id) ?? 0)));
+
+    if (slots) {
+      const order = projectOrder(this.milestones, [...slots.keys()], date, settings.timezone);
+      candidates.sort((a, b) => order(a.task, b.task));
+      // One task from each daily project first, so the core project cannot crowd them out.
+      const first = new Set<string>();
+      const group = new Map(candidates.map((candidate) => {
+        const id = projectOf(candidate.task, byTaskId)!;
+        const role = slots.get(id);
+        const lead = role === "daily" && !first.has(id);
+        if (lead) first.add(id);
+        return [candidate, lead ? 0 : role === "core" ? 1 : role === "daily" ? 2 : 3];
+      }));
+      candidates.sort((a, b) => group.get(a)! - group.get(b)!);
+    }
 
     let ranked = candidates;
     let strategy: DailyPlan["strategy"] = "deterministic";
@@ -189,7 +197,8 @@ export class DailyPlanningService {
           description: candidate.task.description.slice(0, 240),
           status: candidate.task.status,
           priority: candidate.task.priority,
-          due_date: candidate.task.due_at,
+          due_date: candidate.task.due_at ? localDay(candidate.task.due_at, settings.timezone) : null,
+          slot: slotOf(candidate.task) ?? null,
           project: candidate.projectName,
           milestone: candidate.milestoneName,
           estimated_minutes: candidate.estimatedMinutes,
@@ -205,6 +214,8 @@ export class DailyPlanningService {
               "Use owner_feedback_bias for each task: positive values reflect past acceptance, negative values reflect past deferral. Let this influence recommendations without overriding urgent deadlines.",
               "Do not simply fill the day with easy tasks. Prefer a realistic mix and leave buffer for uncertainty.",
               "Never invent IDs, deadlines or tasks. Choose only from the supplied task IDs and stay within the available minute budget.",
+              ...(slots ? ["The owner scheduled these projects for today. Give each daily project at least one task, then focus on the core project, then extras."] : []),
+              "Keep each reason under 15 words.",
               "Return JSON only: { \"task_ids\": [\"existing-id\", ...], \"rationale\": [{ \"task_id\": \"existing-id\", \"reason\": \"brief reason\" }] }.",
               "List each task at most once. Do not include tasks that cannot reasonably fit.",
             ].join("\n"),
@@ -221,17 +232,22 @@ export class DailyPlanningService {
             }],
             maxOutputTokens: Math.min(settings.limits.maxOutputTokens, 1800),
             temperature: 0.15,
+            responseFormat: "json_object",
           });
           this.usage.record(result.usage);
           const selection = decodeAISelection(result.text);
           const byId = new Map(candidates.map((candidate) => [candidate.task.id, candidate]));
           const ids = [...new Set(selection?.task_ids ?? [])].filter((id) => byId.has(id));
+          if (ids.length === 0) {
+            this.usage.increment({ ai_errors: 1 });
+            this.activity.record("planning.ai_invalid_reply", selection ? "AI reply named no known tasks" : "AI reply was not valid JSON");
+          }
           if (ids.length > 0) {
             ranked = ids.map((id) => byId.get(id)!);
             strategy = "ai";
             providerId = provider.id;
             modelId = provider.model;
-            for (const item of selection?.rationale ?? []) reasons.set(item.task_id, item.reason);
+            for (const item of selection!.rationale) reasons.set(item.task_id, item.reason);
           }
         } catch (error) {
           this.usage.increment({ ai_errors: 1 });

@@ -13,6 +13,7 @@ import {
   MILESTONE_STATUSES,
   TALORYS_VERSION,
   backupSchema,
+  weekPlanSchema,
   eventRuleActionSchema,
   languagePreferenceSchema,
   MAX_MCP_SERVERS,
@@ -42,6 +43,7 @@ export function exportData(s: Services): Backup {
     app_version: TALORYS_VERSION,
     data: {
       settings: s.settings.get(),
+      ...(s.settings.getJson("week_plan") ? { week_plan: weekPlanSchema.parse(s.settings.getJson("week_plan")) } : {}),
       conversations: db.all(`SELECT id, title, summary, summary_upto, created_at, updated_at FROM tal_conversations ORDER BY created_at`),
       messages: db.all(`SELECT id, conversation_id, role, content, tools, status, error, created_at FROM tal_messages ORDER BY created_at`),
       // Lifecycle fields travel with each memory; embeddings are derived data and are rebuilt after import.
@@ -515,6 +517,7 @@ export async function importData(s: Services, raw: unknown): Promise<ImportSumma
         strOrNull(run.finished_at),
       );
     }
+    if (d.week_plan) s.settings.setJson("week_plan", d.week_plan);
     const settings: Record<string, unknown> = { ...d.settings };
     const ignored = IMPORT_IGNORED_SETTINGS.filter((key) => key in settings);
     for (const key of ignored) delete settings[key];

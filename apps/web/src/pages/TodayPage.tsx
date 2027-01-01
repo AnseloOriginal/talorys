@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { getZonedParts, type DailyPlan, type Task, type TodayEventsSummary, type TodayProject } from "@talorys/shared";
 import { AlarmClock, ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, Circle, CircleDot, Flag, FolderKanban, MessageSquare, Plus, Sparkles, RefreshCw, Webhook } from "lucide-react";
+import { useWeekDay, WeekToday } from "../components/WeekToday";
 import { TaskEditor } from "../components/TaskEditor";
 import { actionTypeKey, EventStatusBadge } from "../components/events/EventLabels";
 import { Badge, Button, ErrorNotice } from "../components/ui";
@@ -35,14 +36,17 @@ export default function TodayPage() {
     catch { return [...DASHBOARD_SECTIONS]; }
   });
   useEffect(() => { try { localStorage.setItem(DASHBOARD_KEY, JSON.stringify(sections)); } catch { /* session-only fallback */ } }, [sections]);
-  const visible = (key: DashboardSection) => sections.includes(key);
+  // With a week plan, Today shows that day's projects instead of the all-task sections.
+  const visible = (key: DashboardSection) => sections.includes(key) && (!planned || key === "reminders" || key === "activity");
   const toggleSection = (key: DashboardSection) => setSections((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
   const toggle = useApiMutation(
     (task: Task) => api(`/tasks/${task.id}`, { method: "PATCH", body: { status: "done" } }),
-    { invalidate: taskDataKeys, success: t("today.completed") },
+    { invalidate: [...taskDataKeys, ["week-day"]], success: t("today.completed") },
   );
   const data = today.data;
   const planDate = data?.local_date ?? "";
+  const week = useWeekDay(planDate);
+  const planned = week.data?.planned ?? false;
   const dailyPlan = useQuery({
     queryKey: ["daily-plan", planDate],
     queryFn: () => api<{ plan: DailyPlan | null }>(`/productivity/plan?date=${planDate}`).then((result) => result.plan),
@@ -85,7 +89,9 @@ export default function TodayPage() {
         <TodayLoading />
       ) : (
         <div className="space-y-6 animate-fade-in">
-          <section className="overflow-hidden rounded-xl border border-accent/25 bg-accent-soft">
+          {week.isError && <ErrorNotice error={week.error} onRetry={() => void week.refetch()} />}
+          {planned && week.data && <WeekToday date={planDate} day={week.data} onComplete={(id) => toggle.mutate({ id } as Task)} />}
+          <section hidden={week.data?.closed && planned} className="overflow-hidden rounded-xl border border-accent/25 bg-accent-soft">
             <div className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
               <h2 className="text-sm font-semibold">What should I work on today?</h2>
               <Button onClick={() => generatePlan.mutate()} loading={generatePlan.isPending} disabled={generatePlan.isPending || !planDate}>

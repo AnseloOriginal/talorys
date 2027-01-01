@@ -736,6 +736,29 @@ export const changePasswordSchema = z.object({
 
 const backupEntity = <T extends z.ZodRawShape>(shape: T) => z.object(shape).passthrough();
 
+const projectIds = z.array(z.string().min(1).max(100)).max(12);
+export const weekPlanSchema = z.object({
+  anchors: projectIds,
+  days: z.record(z.enum(WEEKDAYS), z.object({ core: z.string().min(1).max(100).nullable(), extras: projectIds })),
+});
+export type WeekPlan = z.infer<typeof weekPlanSchema>;
+
+export interface WeekSlot {
+  project_id: string;
+  name: string;
+  role: "core" | "daily" | "extra";
+  milestone: string | null;
+  tasks: Array<{ id: string; title: string; overdue: boolean }>;
+  open_tasks: number;
+  done: boolean;
+}
+export interface WeekDay {
+  planned: boolean;
+  closed: boolean;
+  slots: WeekSlot[];
+  other_overdue: Array<{ id: string; title: string }>;
+}
+
 export const backupSchema = z.object({
   format: z.literal(BACKUP_FORMAT),
   version: z.number().int().min(1),
@@ -743,6 +766,7 @@ export const backupSchema = z.object({
   app_version: z.string().optional(),
   data: z.object({
     settings: z.record(z.string(), z.unknown()).optional().default({}),
+    week_plan: weekPlanSchema.optional().catch(undefined),
     conversations: z.array(backupEntity({ id, title: z.string(), created_at: z.string(), updated_at: isoDate })).default([]),
     messages: z
       .array(
@@ -884,9 +908,3 @@ export interface UsageCounters {
   mock_calls: number;
 }
 
-const projectIds = z.array(z.string().min(1).max(100)).max(12);
-export const weekPlanSchema = z.object({
-  anchors: projectIds,
-  days: z.record(z.enum(WEEKDAYS), z.object({ core: z.string().min(1).max(100).nullable(), extras: projectIds })),
-});
-export type WeekPlan = z.infer<typeof weekPlanSchema>;

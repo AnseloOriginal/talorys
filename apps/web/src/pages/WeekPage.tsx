@@ -50,6 +50,7 @@ export default function WeekPage() {
   const save = useMutation({
     scope: { id: "week-plan" },
     mutationFn: (week: WeekPlan) => api("/productivity/week", { method: "PUT", body: week }),
+    onSuccess: () => { client.removeQueries({ queryKey: ["week-day"] }); client.removeQueries({ queryKey: ["daily-plan"] }); },
     onError: () => void client.invalidateQueries({ queryKey: KEY }),
   });
   const schedule = settings.data?.workSchedule;
@@ -109,10 +110,11 @@ export default function WeekPage() {
         {WEEKDAYS.map((day) => {
           const open = schedule.days[day].enabled;
           const slot = week.days[day];
+          const isToday = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: settings.data!.timezone }).format(new Date()).toLowerCase() === day;
           return (
-            <section key={day} aria-label={NAMES[day]} className={cn("space-y-2 rounded-xl border border-border p-3", open ? "bg-surface" : "bg-subtle")}>
+            <section key={day} aria-label={NAMES[day]} className={cn("space-y-2 rounded-xl border border-border p-3", open ? "bg-surface" : "bg-subtle", isToday && "border-accent border-2")}>
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">{NAMES[day]}</h2>
+                <h2 className="text-sm font-semibold">{NAMES[day]}{isToday && <span className="ml-1 text-xs font-normal text-accent">today</span>}</h2>
                 <button type="button" disabled={toggleDay.isPending} onClick={() => toggleDay.mutate(day)} className="text-xs text-accent hover:underline">{open ? "Close" : "Open"}</button>
               </div>
               {!open ? <p className="py-6 text-center text-sm text-fg-muted">Day off</p> : <>
