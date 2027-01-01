@@ -173,7 +173,7 @@ function ProjectDetail({ id }: { id: string }) {
                 </div>
                 {milestone.due_at && <p className="mt-2 text-xs text-fg-subtle">Due {formatDue(milestone.due_at, tz, i18n.locale)}</p>}
                 <TaskRows projectId={id} tasks={open.filter((task) => milestoneOf(task) === milestone.id)} />
-                <AddTask projectId={id} milestoneId={milestone.id} />
+                <AddTask projectId={id} milestoneId={milestone.id} group={milestone.name} />
                 <Link to={`/chat?prompt=${encodeURIComponent(`Help me plan the tasks for milestone "${milestone.name}" in project "${project.name}".`)}`} className="mt-3 inline-flex text-xs font-medium text-accent hover:underline">Plan milestone tasks <ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Link>
               </li>
             ))}
@@ -183,7 +183,7 @@ function ProjectDetail({ id }: { id: string }) {
       <section className="rounded-xl border border-border bg-surface p-4">
         <h2 className="text-sm font-semibold">Tasks without a milestone</h2>
         <TaskRows projectId={id} tasks={loose} milestones={milestones.data} />
-        <AddTask projectId={id} />
+        <AddTask projectId={id} group="this project" />
       </section>
       <Link to={`/tasks?project=${id}&view=open`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-accent hover:underline">{t("projects.allTasks")}<ArrowUpRight className="h-4 w-4" /></Link>
       </>}
@@ -221,7 +221,7 @@ function TaskRows({ projectId, tasks, milestones }: { projectId: string; tasks: 
   );
 }
 
-function AddTask({ projectId, milestoneId }: { projectId: string; milestoneId?: string }) {
+function AddTask({ projectId, milestoneId, group }: { projectId: string; milestoneId?: string; group: string }) {
   const [title, setTitle] = useState("");
   const create = useApiMutation((value: string) => api("/tasks", { method: "POST", body: { title: value, project_id: projectId, milestone_id: milestoneId ?? null } }), {
     invalidate: taskInvalidates(projectId),
@@ -229,8 +229,8 @@ function AddTask({ projectId, milestoneId }: { projectId: string; milestoneId?: 
   });
   return (
     <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim() && !create.isPending) create.mutate(title.trim()); }}>
-      <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="Add a task" aria-label="New task title" />
-      <Button type="submit" variant="secondary" disabled={!title.trim()} loading={create.isPending} aria-label="Add task"><Plus className="h-4 w-4" /></Button>
+      <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={300} placeholder="Add a task" aria-label={`Task for ${group}`} />
+      <Button type="submit" variant="secondary" disabled={!title.trim()} loading={create.isPending} aria-label={`Add to ${group}`}><Plus className="h-4 w-4" /></Button>
     </form>
   );
 }

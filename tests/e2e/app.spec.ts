@@ -360,7 +360,7 @@ test.describe("Talorys owner experience", () => {
     // Focus with no on-screen keyboard keeps the bottom bar in place.
     await expect(nav).toBeVisible();
     await nav.getByRole("link", { name: "Plan" }).click();
-    await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
     await page.getByRole("navigation", { name: "Plan" }).getByRole("link", { name: "Automations" }).click();
     await expect(page.getByRole("heading", { name: "Automations", exact: true })).toBeVisible();
     const width = await page.evaluate(() => document.documentElement.scrollWidth);
