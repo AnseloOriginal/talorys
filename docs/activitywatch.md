@@ -26,6 +26,10 @@ The setting is under **Settings → Privacy**, not Settings → General. It is d
 
 Talorys Desktop checks the local ActivityWatch service approximately every 45 seconds and uploads new events to the authenticated Talorys server. If ActivityWatch is not running or its local service cannot be reached, no new events are collected in that poll; Talorys retries later.
 
+Closing the desktop window keeps Talorys running in the system tray, so
+collection continues. The tray menu has **Open Talorys**, **Start at login** and
+**Quit Talorys**.
+
 ## 3. Verify it is working
 
 - Confirm ActivityWatch's dashboard loads at [http://localhost:5600](http://localhost:5600).
@@ -53,6 +57,6 @@ Use this feature only on a device and account where you are comfortable collecti
 | --- | --- |
 | No ActivityWatch setting visible | Make sure you are in **Talorys Desktop → Settings → Privacy**, not General or a browser-only Talorys session. |
 | ActivityWatch dashboard does not open | Start ActivityWatch and retry `http://localhost:5600`. |
-| Dashboard works but Talorys shows no events | Confirm you enabled collection in Talorys Desktop and keep the desktop app open. Allow up to one polling interval (about 45 seconds). |
+| Dashboard works but Talorys shows no events | Confirm you enabled collection in Talorys Desktop and keep the desktop app running (the tray is enough). Allow up to one polling interval (about 45 seconds). |
 | Application activity appears but websites do not | Install and configure an ActivityWatch browser watcher/extension. |
 | Activity stops appearing | Check that ActivityWatch is still running and that the Talorys consent switch remains enabled. |

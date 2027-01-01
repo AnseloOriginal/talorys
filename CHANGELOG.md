@@ -8,9 +8,15 @@ All notable changes to Talorys are listed here. Versions match the `create-talor
 
 - Anthropic Claude as an AI provider, through its native Messages API
 - A second fallback in Settings → AI
+- Week board, with Today and the daily planner following the day's projects
+- Finance, Bucket List and IELTS Coach
+- Project pages with Plan and Notes tabs; chat tools for projects and milestones
+- Copy transcript button in chat
+- Desktop app runs in the tray and can start at login
 
 ### Changed
 
+- Navigation grouped into six areas; a simpler Today page
 - One tool loop for all providers; retries and fallback now apply to each model call
 - Fallback also covers rejected keys, missing models, rejected requests, empty replies and Workers AI errors
 - Retries and fallback calls count against the daily AI request limit
@@ -18,6 +24,7 @@ All notable changes to Talorys are listed here. Versions match the `create-talor
 
 ### Fixed
 
+- ActivityWatch sync accuracy
 - A rate limit after a tool had run ended the reply
 - Cut-off and empty streams were saved as complete replies
 - JSON mode was not sent to Workers AI

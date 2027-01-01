@@ -2,37 +2,48 @@
 
 **Your personal AI agent. Your own cloud.**
 
-Website: [rociiu.github.io/talorys](https://rociiu.github.io/talorys/)
-
 Talorys is a free, open-source personal AI assistant that runs entirely inside
 **your own Cloudflare account**. It chats with you, remembers what matters,
-manages tasks, notes and projects, and runs reminders and routines on a
-schedule — without any server, database or account operated by the Talorys
-developers.
+plans your day and week around your projects, tracks money and goals, and runs
+reminders on a schedule, without any server, database or account operated by
+the Talorys developers.
 
-One person. One Cloudflare account. One command. One personal AI agent.
+This repository is [AnseloOriginal's](https://github.com/AnseloOriginal/talorys)
+fork of [rociiu/talorys](https://github.com/rociiu/talorys). It adds the week
+board, Finance, IELTS Coach, Bucket List, more AI providers and other changes.
 
-```bash
-npx create-talorys@latest
-```
-
-Or install it with [Appflare](https://appflare.dev), which deploys it as a
-[single Worker](docs/deployment.md#one-worker-without-pages):
-
-[![Install with Appflare](https://appflare.dev/badge.svg)](https://appflare.dev/install/talorys/)
+> **Note:** `npx create-talorys@latest` and Appflare install the
+> **upstream** release, not this fork. To run this fork, follow [Deploy](#4-deploy).
 
 ---
 
 ## 1. What Talorys is
 
-- **Today** — a personal daily overview with your focus tasks, overdue and upcoming work, project activity, reminders and deterministic next-step suggestions. It is the first page you see, uses no AI, and links directly to the relevant task, project, automation or chat plan.
-- **A private assistant** — chat with streaming responses, Markdown and tool activity indicators.
+The app has six areas. Pages within an area appear as tabs; on a phone, Life and
+Insights sit under **More**. See the [app guide](docs/app-guide.md).
+
+| Area | Pages |
+| --- | --- |
+| **Today** | The day's core and extra projects from your week board (or overdue and upcoming tasks if you have no board), recommendations and reminders |
+| **Chat** | Streaming assistant with tool activity, approvals and Copy transcript |
+| **Plan** | Projects, Tasks, Week board, Daily planner, Automations |
+| **Library** | Notes, Memory |
+| **Life** | Finance, IELTS Coach, Bucket List |
+| **Insights** | Reports, Events |
+
+- **A private assistant** — chat with streaming responses, Markdown and tool activity indicators. It can manage tasks, projects and milestones (deleting a milestone needs your approval), and **Copy transcript** copies a conversation, including tool calls, for debugging.
+- **AI providers** — Cloudflare Workers AI by default, or your own Groq, Google Gemini or Anthropic Claude key. Provider, model, retries and up to two fallbacks are set per capability in Settings → AI.
+- **Projects and week board** — project pages have Plan (milestones and their tasks) and Notes tabs. Drag projects onto weekdays as the core project, an extra or an every-day project, and Today follows that plan.
+- **Daily planner** — time blocks for today or tomorrow that fit your working hours, with "Useful" and "Not today" feedback. Falls back to priority rules without AI.
+- **Finance** — accounts, transactions, a give-every-unit-a-job monthly plan, savings goals, budgets and a cash-flow forecast. New entries made offline are queued.
+- **Bucket List** — things to buy, do, sell, learn, visit or build, each of which can be turned into a task.
+- **Desktop app** — a Tauri build that stays in the system tray, can start at login and collects ActivityWatch data if you opt in.
 - **Memory** — durable personal facts and preferences you can view, edit and delete. Only the most relevant memories are sent to the model on each turn.
 - **Semantic recall (optional)** — finds memories by meaning as well as keyword, lists them newest first with their saved date, and lets the agent find tasks, notes and automations by meaning. Off by default; turn it on with the **Semantic memory recall** switch near the bottom of Settings → AI (its other settings appear once it is on), or install with `--semantic`. See [docs/semantic-recall.md](docs/semantic-recall.md).
 - **Memory history** — facts that change over time: when you say you sold your car, Talorys asks you whether the old one is now a past fact, and with the optional AI check a confident answer does it for you. Unclear conflicts also wait for your review. See [docs/memory-history.md](docs/memory-history.md).
-- **Productivity engine** — projects, milestones, nested subtasks, adaptive daily planning, accepted/deferred recommendation feedback, activity-based time reports and optional weekly summaries. The Talorys desktop app can collect local computer activity through [ActivityWatch](docs/activitywatch.md); collection and upload are opt-in. See [docs/productivity-engine.md](docs/productivity-engine.md).
+- **Reports** — nested subtasks, activity-based time reports and optional weekly summaries. The Talorys desktop app can collect local computer activity through [ActivityWatch](docs/activitywatch.md); collection and upload are opt-in. See [docs/productivity-engine.md](docs/productivity-engine.md).
 - **IELTS Coach** — generate original Academic Reading, Listening, Writing and Speaking practice with deterministic objective marking and rubric-guided AI feedback. Practice is stored in your private Talorys database; AI feedback is explicitly an estimate, not an official IELTS score. See [docs/ielts-coach.md](docs/ielts-coach.md).
-- **Tasks, notes and projects** — full CRUD in the UI, and from chat ("Add a task to review my project tomorrow"). Project pages bring related work together with actionable task counts instead of estimated percentages. Chat task due dates reject impossible calendar dates, including timestamps with explicit UTC offsets.
+- **Tasks, notes and projects** — full CRUD in the UI, and from chat ("Add a task to review my project tomorrow"). Chat task due dates reject impossible calendar dates, including timestamps with explicit UTC offsets.
 - **Offline work and local sync** — tasks, notes and projects are stored in the browser's IndexedDB and can be edited offline; changes are queued for sync when you're online. Cached read-only data is available offline, and pending edits can be sent with **Sync now**.
 - **AI task planning** — describe a goal ("Plan the tasks to launch my iOS app next month") and Talorys proposes a plan as an interactive card in chat. Review, edit or remove tasks, pick a project, then confirm: nothing is created until you do, and confirming creates everything at once, exactly once.
 - **Automations** — one-time and recurring reminders, daily task digests and optional AI routines, delivered to an in-app notification center. They run on Durable Object alarms, so nothing has to stay online.
@@ -46,15 +57,25 @@ Or install it with [Appflare](https://appflare.dev), which deploys it as a
 
 ### Screenshots
 
+Captured from a local stack with sample data and the mock AI provider.
+
 | Today | Chat with tool activity |
 | --- | --- |
 | ![Today](docs/screenshots/today.png) | ![Chat](docs/screenshots/chat.png) |
-| **Tasks** | **Memory (dark mode)** |
-| ![Tasks](docs/screenshots/tasks.png) | ![Memory](docs/screenshots/memory.png) |
-| **Automations** | |
-| ![Automations](docs/screenshots/automations.png) | |
+| **Project plan** | **Tasks** |
+| ![Project](docs/screenshots/projects.png) | ![Tasks](docs/screenshots/tasks.png) |
+| **Week board** | **Daily planner** |
+| ![Week board](docs/screenshots/week.png) | ![Daily planner](docs/screenshots/planner.png) |
+| **Notes** | **Memory (dark mode)** |
+| ![Notes](docs/screenshots/notes.png) | ![Memory](docs/screenshots/memory.png) |
+| **Finance** | **Bucket List** |
+| ![Finance](docs/screenshots/finance.png) | ![Bucket List](docs/screenshots/bucket-list.png) |
+| **IELTS Coach** | **Automations** |
+| ![IELTS Coach](docs/screenshots/ielts.png) | ![Automations](docs/screenshots/automations.png) |
+| **Settings** | **Sign in** |
+| ![Settings](docs/screenshots/settings.png) | ![Login](docs/screenshots/login.png) |
 
-<p align="center"><img src="docs/screenshots/mobile.png" alt="Mobile" width="260"> &nbsp; <img src="docs/screenshots/login.png" alt="Login" width="520"></p>
+<p align="center"><img src="docs/screenshots/mobile.png" alt="Today on a phone" width="260"> &nbsp; <img src="docs/screenshots/mobile-more.png" alt="More menu on a phone" width="260"></p>
 
 ## 2. How it works
 
@@ -67,7 +88,7 @@ Browser ──HTTPS──▶ Cloudflare Worker (workers.dev)
                          TalorysAgent — Cloudflare Agents SDK Durable Object
                            ├─ SQLite: conversations, memories, tasks, notes, projects,
                            │          automations, sessions, settings, usage
-                           ├─ Workers AI: @cf/zai-org/glm-4.7-flash (streaming + tool calling)
+                           ├─ Workers AI (default) or Groq / Gemini / Claude
                            └─ Alarms: reminders and recurring schedules
 ```
 
@@ -85,53 +106,31 @@ More detail: [docs/architecture.md](docs/architecture.md).
 | --- | --- | --- |
 | Cloudflare Workers | Frontend + API | Yes |
 | Durable Objects (SQLite) | All data, scheduling alarms | Yes |
-| Workers AI | Chat model (`@cf/zai-org/glm-4.7-flash`) | Yes, daily allocation |
+| Workers AI | Default chat model (`@cf/zai-org/glm-4.7-flash`) | Yes, daily allocation |
+
+Groq, Gemini and Claude are optional and billed by those providers.
 
 Talorys does **not** provision Cloudflare Pages, R2, D1, KV, Vectorize, AI
 Search, Workflows or any paid service for the standard single-Worker install.
 
 ## 4. Deploy
 
-```bash
-npx create-talorys@latest
-```
+This fork deploys as a single Worker through the
+[Deploy workflow](.github/workflows/deploy-cloudflare.yml), which runs on every
+push to `main` (or manually).
 
-The installer:
+1. Fork the repository.
+2. Under GitHub **Settings → Secrets and variables → Actions**, add
+   `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. Add `TALORYS_OWNER_PASSWORD` (a strong password) and
+   `TALORYS_SESSION_SECRET` (a random 256-bit value).
+4. Optional: `TALORYS_AI_PROVIDER_CREDENTIAL_KEY` (needed to save Groq, Gemini
+   or Claude keys), `TALORYS_MCP_CREDENTIAL_KEY`, `TALORYS_EVENT_CREDENTIAL_KEY`,
+   `TALORYS_VAPID_PUBLIC_KEY` and `TALORYS_VAPID_PRIVATE_KEY`.
+5. Run the workflow. Never change a `*_CREDENTIAL_KEY` once set.
 
-1. Checks Node.js (22.12+) and uses its bundled Wrangler CLI.
-2. Verifies your Cloudflare login, or opens Cloudflare's authorization page.
-3. Lets you choose an account (if you have several) and an agent name.
-4. Asks for an owner password (hidden input, strength-checked). It is hashed
-   locally with PBKDF2-SHA256 and stored only as a Cloudflare secret.
-5. Generates a session secret, Web Push key pair and a unique Worker name.
-6. Builds one Worker with static frontend assets, a SQLite Durable Object and
-   Workers AI; stores secrets without writing them to disk.
-7. Verifies the frontend, authentication endpoint, anonymous API rejection and
-   storage health without running AI inference.
-8. Prints the actual `workers.dev` URL reported by Wrangler.
-
-It writes a `talorys/` directory containing `talorys.json` (installation id,
-account id, Worker name and URL — **no secrets**) and deployable artifacts.
-Keep it for updates.
-
-**Interrupted?** Run the same command again in the same place. It reconciles
-the existing Worker, preserves secrets and Durable Object data, and never
-deletes resources.
-
-Non-interactive installs: `TALORYS_OWNER_PASSWORD=... npx create-talorys@latest --yes --account-id <id>`
-(with `CLOUDFLARE_API_TOKEN` set if you are not logged in).
-
-### Permissions
-
-Browser login uses Wrangler's standard OAuth flow — no Global API Key. If you
-use an API token instead, it needs:
-
-- Account › Workers Scripts › Edit
-- Account › Workers AI › Read
-- Account › Account Settings › Read
-- User › User Details › Read (optional; shows your email)
-
-Cloudflare Pages permissions are not needed. See
+The API token needs Workers Scripts: Edit, Workers AI: Read and Account
+Settings: Read. Details, and the upstream installer, are in
 [docs/deployment.md](docs/deployment.md).
 
 ## 5. Access
@@ -140,13 +139,9 @@ Open the URL the installer prints and enter your owner password. Today shows wha
 Sign in from any number of devices — they are all the same owner. Manage
 sessions under **Settings → Security**.
 
-Forgot the password? From your `talorys/` directory:
-
-```bash
-npx create-talorys@latest reset-password
-```
-
-This replaces the password secret and signs out every device.
+Forgot the password? Change the `TALORYS_OWNER_PASSWORD` secret and run the
+Deploy workflow again. (Installer-based installs use
+`npx create-talorys@latest reset-password`.)
 
 ## 6. Where your data lives
 
@@ -157,6 +152,9 @@ advertising code and sends nothing to its developers.
 Cloudflare processes your data to provide its services — including running
 Workers AI inference on your chat messages and the relevant memories included
 in each prompt. Review Cloudflare's privacy policy and Workers AI terms.
+
+If you choose Groq, Gemini or Claude, prompts and relevant context go to that
+provider.
 
 If you connect a remote MCP server, calling one of its tools sends that call's
 arguments to the server, outside your Cloudflare account. Nothing is sent to an
@@ -178,6 +176,9 @@ paid features on its own. It is not "unlimited free", though:
   after the daily reset. Everything else keeps working, and your data is untouched.
 - If your account is on a paid plan, usage beyond included amounts is billed by
   Cloudflare under your plan.
+
+If you select Groq, Gemini or Claude, the context for that capability is sent to
+that provider and billed under your account there.
 
 Built-in guardrails (adjustable in **Settings → AI**): max output tokens, max
 context tokens (older history is summarized), max tool calls and reasoning
@@ -207,7 +208,7 @@ usage and billing.
 Requirements: Node.js 22.12+.
 
 ```bash
-git clone https://github.com/rociiu/talorys.git
+git clone https://github.com/AnseloOriginal/talorys.git
 cd talorys
 npm install
 npm run dev
@@ -244,16 +245,10 @@ import result lists any it skipped).
 
 ## 10. Update
 
-From your `talorys/` directory:
-
-```bash
-npx create-talorys@latest update
-```
-
-This redeploys the latest Worker and frontend to the **same** resources. The
-Durable Object namespace is never recreated (migrations are append-only), the
-owner password and sessions are kept, and schema migrations run automatically
-and transactionally on first request. Also available: `status` and `doctor`.
+Merge or push changes to `main`; the Deploy workflow updates the same Worker and
+your data stays in place. Installer-based upstream installs use
+`npx create-talorys@latest update`, which would replace this fork's features with
+the upstream release.
 
 ## 11. Troubleshooting
 
@@ -282,9 +277,10 @@ docs/                   Architecture, deployment, development, security, trouble
 
 ## Credits
 
+This fork is maintained by [AnseloOriginal](https://github.com/AnseloOriginal).
 Thanks to everyone who has contributed to Talorys:
 
-- [Roc Yu (@rociiu)](https://github.com/rociiu) — creator and maintainer
+- [Roc Yu (@rociiu)](https://github.com/rociiu) — creator and upstream maintainer
 - [Derek (@KrunchMuffin)](https://github.com/KrunchMuffin) — Node.js 22 requirement, task deletion and
   cancelled-turn fixes, Windows build support
 - [Rudy Celekli (@rudycelekli)](https://github.com/rudycelekli) — automation lifecycle, deployment

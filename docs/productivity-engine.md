@@ -17,6 +17,12 @@ Talorys is a personal productivity system built from reusable, user-defined enti
 
 AI may propose a complete project + milestones + tasks + subtasks, or add milestones/tasks to an existing project. It must use the existing review-and-confirm pattern: no records are created until the owner confirms the proposed hierarchy.
 
+## Week board
+
+The owner places projects on weekdays (core, extras, or every open day). Today
+and the daily planner use that day's projects. An empty board leaves planning
+unchanged. See the [app guide](app-guide.md#week-board).
+
 ## AI provider infrastructure
 
 Keep the existing `AIProvider` contract, but introduce a provider registry/factory and a settings-driven router.

@@ -1,5 +1,8 @@
 # Deployment
 
+The installer below publishes the **upstream** release. To deploy this fork, use
+the GitHub workflow described in the [README](../README.md#4-deploy).
+
 ## One command
 
 ```bash

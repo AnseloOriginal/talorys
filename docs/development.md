@@ -35,6 +35,7 @@ npm run dev:remote-ai -w @talorys/agent   # instead of dev:agent
 | `npm run test:smoke` | Optional real Cloudflare deployment test |
 | `npm run typecheck` | TypeScript across all workspaces |
 | `npm run lint` | Biome |
+| `npm run screenshots` | Reseed a local stack and rewrite `docs/screenshots` (set `CHROMIUM_PATH` to use an installed Chromium) |
 
 ### Desktop and Android packaging
 
@@ -53,9 +54,11 @@ npm run android:init
 npm run android:build
 ```
 
-Android builds use the configured Android SDK/NDK and signing settings; the generated project lives under `apps/web/src-tauri/gen/android`. The current shell is a packaging target. Native owner-password sign-in and API access still require a native-scoped session before the bundled app can connect to a Cloudflare deployment.
+Android builds use the configured Android SDK/NDK and signing settings; the generated project lives under `apps/web/src-tauri/gen/android`.
 
-The `Tauri builds` GitHub Actions workflow builds desktop bundles for Linux, macOS and Windows, plus Android packages, on relevant pushes and pull requests. It also supports manual runs; resulting installers and Android packages are uploaded as workflow artifacts.
+The native app signs in with the owner password and calls your server through Rust with a revocable session token. The default server URL is set in `apps/web/src-tauri/src/lib.rs`; set `TALORYS_API_URL` (a bare HTTPS origin) at build time to point at your own deployment.
+
+The `Tauri builds` GitHub Actions workflow is run manually. It builds desktop bundles for Linux, macOS and Windows, plus Android packages, and uploads them as workflow artifacts.
 
 ### Offline data and sync
 

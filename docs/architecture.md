@@ -112,6 +112,9 @@ added.
   official `workers-ai-provider`. Reasoning ("thinking") is disabled to save
   Neurons. On the final allowed step, or once the tool budget is spent,
   `toolChoice: "none"` forces a text answer.
+- Groq and Google Gemini use the Chat Completions adapter
+  (`ai/openai-compatible.ts`); Anthropic Claude uses the Messages API adapter
+  (`ai/anthropic.ts`). `ai/router.ts` picks the provider per capability.
 - `MockAIProvider` (`ai/mock.ts`) is deterministic, used for local development,
   tests and the opt-in Demo mode. It routes simple intents through the real tool
   pipeline.
