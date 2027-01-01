@@ -7,7 +7,7 @@ const localDate = z
   .string()
   .describe("Local date 'YYYY-MM-DD' or date-time 'YYYY-MM-DDTHH:MM' in the owner's timezone");
 
-function toDue(value: string | null | undefined, ctx: ToolContext): string | null | undefined {
+export function toDue(value: string | null | undefined, ctx: ToolContext): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null || value === "") return null;
   const iso = parseLocalDateTime(value, ctx.timezone);
@@ -27,6 +27,15 @@ function resolveProject(ref: string | undefined | null, ctx: ToolContext): strin
   const project = ctx.services.projects.resolve(ref);
   if (!project) throw new ToolError(`Project "${ref}" does not exist. Create it first with create_project.`);
   return project.id;
+}
+
+/** A milestone by id or name, always inside the given project. */
+export function resolveMilestone(ref: string, projectId: string | null | undefined, ctx: ToolContext): string {
+  if (!projectId) throw new ToolError("Name the project this milestone belongs to.");
+  const wanted = ref.trim().toLowerCase();
+  const matches = ctx.services.milestones.list(projectId).filter((m) => m.id === ref || m.name.toLowerCase() === wanted);
+  if (matches.length !== 1) throw new ToolError(`No single milestone matches "${ref}". Use get_project to see them.`);
+  return matches[0]!.id;
 }
 
 /** Compact representation for the model, with dates in the owner's timezone. */
@@ -53,6 +62,7 @@ export const taskTools = [
       priority: z.enum(TASK_PRIORITIES).optional(),
       due: localDate.optional(),
       project: z.string().max(200).optional().describe("Project name or id"),
+      milestone: z.string().max(200).optional().describe("Milestone name or id; needs project"),
     }),
     label: (i) => `Adding task “${i.title}”`,
     execute: (i, ctx) => {
@@ -62,6 +72,7 @@ export const taskTools = [
         priority: i.priority,
         due_at: toDue(i.due, ctx) ?? null,
         project_id: resolveProject(i.project, ctx) ?? null,
+        ...(i.milestone ? { milestone_id: resolveMilestone(i.milestone, resolveProject(i.project, ctx), ctx) } : {}),
       });
       ctx.services.activity.record("task.created", `Agent created task “${task.title}”`);
       return { created: presentTask(task, ctx.timezone) };
@@ -95,7 +106,7 @@ export const taskTools = [
   }),
   defineTool({
     name: "update_task",
-    description: "Update a task's title, description, status, priority, due date or project.",
+    description: "Update a task's title, description, status, priority, due date, project or milestone.",
     permission: "write",
     maxCallsPerTurn: 5,
     input: z.object({
@@ -106,17 +117,25 @@ export const taskTools = [
       priority: z.enum(TASK_PRIORITIES).optional(),
       due: localDate.nullable().optional(),
       project: z.string().max(200).nullable().optional(),
+      milestone: z.string().max(200).nullable().optional().describe("Milestone name or id; null removes it"),
     }),
     label: (i) => `Updating task “${i.task}”`,
     execute: (i, ctx) => {
       const task = resolveTask(i.task, ctx);
+      const projectId = resolveProject(i.project, ctx);
+      // A task that moves to another project leaves its old milestone behind.
+      const moved = projectId !== undefined && projectId !== task.project_id;
+      const milestoneId = i.milestone
+        ? resolveMilestone(i.milestone, projectId === undefined ? task.project_id : projectId, ctx)
+        : i.milestone === null || moved ? null : undefined;
       const updated = ctx.services.tasks.update(task.id, {
+        ...(milestoneId !== undefined ? { milestone_id: milestoneId } : {}),
         title: i.title,
         description: i.description,
         status: i.status,
         priority: i.priority,
         due_at: toDue(i.due, ctx),
-        project_id: resolveProject(i.project, ctx),
+        project_id: projectId,
       });
       return { updated: presentTask(updated, ctx.timezone) };
     },

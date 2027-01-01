@@ -22,10 +22,10 @@ const AREAS: Area[] = [
   { label: "nav.today", icon: House, pages: [{ to: "/today", label: "nav.today", icon: House }] },
   { label: "nav.chat", icon: MessageSquare, pages: [{ to: "/chat", label: "nav.chat", icon: MessageSquare }] },
   { label: "nav.plan", icon: CheckSquare, pages: [
+    { to: "/projects", label: "nav.projects", icon: FolderKanban },
     { to: "/tasks", label: "nav.tasks", icon: CheckSquare },
     { to: "/week", label: "nav.week", icon: CalendarRange },
     { to: "/planner", label: "nav.planner", icon: CalendarRange },
-    { to: "/projects", label: "nav.projects", icon: FolderKanban },
     { to: "/automations", label: "nav.automations", icon: CalendarClock },
   ] },
   { label: "nav.library", icon: NotebookPen, pages: [

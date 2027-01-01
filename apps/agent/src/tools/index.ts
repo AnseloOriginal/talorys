@@ -2,6 +2,7 @@ import { MCP_TOOL_PREFIX } from "@talorys/shared";
 import type { ToolDefinition } from "./registry";
 import { taskTools } from "./tasks";
 import { noteTools, projectTools } from "./notes";
+import { projectDetailTools } from "./projects";
 import { memoryTools } from "./memories";
 import { reminderTools } from "./reminders";
 import { searchTools } from "./search";
@@ -20,6 +21,7 @@ export const ALL_TOOLS: ToolDefinition[] = [
   ...availabilityTools,
   ...noteTools,
   ...projectTools,
+  ...projectDetailTools,
   ...memoryTools,
   ...reminderTools,
   ...searchTools,
